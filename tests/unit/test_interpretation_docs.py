@@ -2,13 +2,13 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-README = PROJECT_ROOT / "README.md"
+API_REFERENCE = PROJECT_ROOT / "docs" / "06-referencia-api.md"
 ARCHITECTURE = PROJECT_ROOT / "ARCHITECTURE.md"
 
 
-def test_readme_documents_local_proposal_flow_and_configuration() -> None:
-    readme = README.read_text(encoding="utf-8")
-    heading = "## Interpretação local por LLM"
+def test_api_reference_documents_local_proposal_flow_and_configuration() -> None:
+    readme = API_REFERENCE.read_text(encoding="utf-8")
+    heading = "## 6.2 Interpretação pela IA"
     section_start = readme.index(heading)
     next_section = readme.find("\n## ", section_start + len(heading))
     section = readme[section_start:next_section]

@@ -1,235 +1,220 @@
+<div align="center">
+
 # ITSM Agent
 
 **Triagem de chamados de TI em que a IA sugere e regras claras decidem.**
 
-> **Versão 0.1 — concluída e verificada.** Funciona localmente, com
-> dados de exemplo. A evolução (integração com GLPI e ServiceNow,
-> roteamento pelo CMDB etc.) está planejada no [ROADMAP.md](ROADMAP.md).
+![Versão](https://img.shields.io/badge/versão-0.1-blue)
+![Status](https://img.shields.io/badge/status-MVP%20verificado-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+[![Licença: MIT](https://img.shields.io/badge/licença-MIT-yellow)](LICENSE)
 
-## O problema em 1 minuto
+[Começar](#-começar-em-5-minutos) ·
+[Como funciona](#-como-funciona) ·
+[Documentação](#-documentação) ·
+[Roadmap](ROADMAP.md)
+
+</div>
+
+---
+
+## 🎯 O problema
 
 Quando algo de TI quebra, alguém abre um **chamado**. Antes de um técnico
 começar a resolver, outra pessoa precisa fazer a **triagem**: entender o
-texto, descobrir qual serviço foi afetado, decidir a **prioridade**
-(P1 crítico … P4 baixo) e mandar para a **equipe certa**.
+texto, descobrir o serviço afetado, decidir a **prioridade** e escolher a
+**equipe certa**.
 
-Feita à mão, a triagem é **lenta** (o chamado espera na fila só para ser
-classificado), **inconsistente** (cada analista decide de um jeito) e
-**difícil de auditar** (ninguém sabe dizer depois por que virou P2).
+Feita à mão, a triagem é **lenta**, **inconsistente** (cada analista decide
+de um jeito) e **difícil de auditar**. Entregar tudo a uma IA também não
+serve: ela pode inventar dados, decidir de forma imprevisível e ser
+manipulada pelo próprio texto do chamado.
 
-Usar só uma IA também não serve: ela pode inventar dados, decidir de
-forma imprevisível e ser manipulada pelo texto do chamado.
+## 💡 A solução: dividir o trabalho, como num pronto-socorro
 
-**A ideia do projeto é dividir o trabalho, como na triagem de um pronto-socorro:**
-
-| Pronto-socorro | ITSM Agent |
+| No pronto-socorro | No ITSM Agent |
 | --- | --- |
-| A enfermeira anota os sinais do paciente | A **IA** lê o texto e **sugere** os fatos (serviço, impacto, urgência) |
-| O médico confirma | Uma **pessoa** (ou sistema) confirma os fatos |
-| O **protocolo** define a cor da pulseira | **Regras fixas** definem a prioridade e a equipe |
-| "Esse caso já vimos; o tratamento é X" | A **KEDB** (base de erros conhecidos) sugere uma solução de contorno |
-| O prontuário registra tudo | A **auditoria** registra cada decisão |
+| A enfermeira anota os sinais do paciente | A **IA** lê o chamado e **sugere** serviço, impacto e urgência |
+| O médico confirma | Uma **pessoa** revisa e confirma os fatos |
+| O **protocolo** define a cor da pulseira | **Regras fixas** definem a prioridade (P1–P4) e a equipe |
+| "Já vimos esse caso; o tratamento é X" | A **base de erros conhecidos** (KEDB) sugere uma solução de contorno |
+| O prontuário registra tudo | A **auditoria** guarda cada decisão, e não pode ser apagada |
 
-Explicação completa: [docs/01-o-problema.md](docs/01-o-problema.md).
+Resultado: a velocidade da IA **com** a previsibilidade de regras que
+qualquer pessoa consegue ler e auditar.
+[Entenda o problema em detalhes →](docs/01-o-problema.md)
 
-## O que a versão 0.1 faz
+## ✨ Destaques
 
-```text
- 1. Criar chamado          POST /tickets
-                              │  grava o chamado (estado NOVO) + auditoria
-                              ▼
- 2. Pedir sugestão à IA    POST /tickets/{id}/interpretation      (opcional)
-                              │  a IA lê a descrição e sugere fatos;
-                              │  a KEDB sugere erros conhecidos.
-                              │  NADA é gravado: é só uma proposta.
-                              ▼
-    Uma pessoa revisa e confirma os fatos (IDs do catálogo)
-                              │
-                              ▼
- 3. Fazer a triagem        POST /tickets/{id}/triage
-                              │  regras calculam prioridade e equipe
-                              ▼
-    EM_TRIAGEM (com prioridade e equipe)  ou  PENDENTE_INFORMACAO (faltam dados)
+- 🤖 **IA como assistente, não como juiz.** A sugestão da IA nunca é
+  gravada nem decide sozinha.
+- 📏 **Decisão determinística.** Os mesmos fatos sempre geram a mesma
+  prioridade e a mesma equipe.
+- 🧾 **Auditoria à prova de alteração.** A aplicação não tem permissão
+  para editar nem apagar o histórico.
+- 🔁 **Seguro contra cliques repetidos.** Repetir uma requisição não
+  duplica efeitos.
+- 👥 **Seguro contra edição simultânea.** Duas pessoas editando o mesmo
+  chamado recebem um conflito explícito, e nada é sobrescrito.
+- 🛡️ **Protegido contra *prompt injection*.** O texto do chamado é
+  tratado como dado e a resposta da IA é validada por schema.
+- 📚 **Catálogo versionado.** É possível saber qual versão das regras
+  gerou cada decisão.
+
+## 🔄 Como funciona
+
+```mermaid
+flowchart LR
+    A([👤 Usuário abre<br/>o chamado]) --> B[POST /tickets<br/>estado NOVO]
+    B --> C[POST /interpretation<br/>🤖 IA sugere fatos<br/>📚 KEDB sugere solução]
+    C -. proposta,<br/>nada é gravado .-> D{👤 Pessoa<br/>confirma os fatos}
+    B --> D
+    D --> E[POST /triage<br/>📏 regras decidem]
+    E -->|fatos completos| F([✅ EM_TRIAGEM<br/>prioridade + equipe])
+    E -->|faltam dados| G([⏸️ PENDENTE_INFORMACAO])
 ```
 
-Garantias: repetir a mesma requisição não duplica efeitos; duas pessoas
-editando ao mesmo tempo recebem um conflito explícito (nada é
-sobrescrito); toda decisão fica na auditoria, que a aplicação não
-consegue apagar nem alterar.
+A prioridade vem de uma matriz simples de **impacto × urgência**:
 
-## Instalação rápida
+| Impacto \ Urgência | ALTA | MÉDIA | BAIXA |
+| :--- | :---: | :---: | :---: |
+| **ALTO** | 🔴 P1 | 🟠 P2 | 🟠 P2 |
+| **MÉDIO** | 🟠 P2 | 🟡 P3 | 🟡 P3 |
+| **BAIXO** | 🟡 P3 | 🟢 P4 | 🟢 P4 |
 
-Pré-requisitos: [Docker Desktop](https://www.docker.com/products/docker-desktop/),
-[Python 3.12+](https://www.python.org/downloads/) e Git.
-Passo a passo detalhado, com o que fazer se der erro:
-[docs/02-instalacao.md](docs/02-instalacao.md).
+A equipe vem do catálogo: cada serviço tem um time responsável.
+[Veja o funcionamento por dentro →](docs/04-como-funciona.md)
+
+## 🚀 Começar em 5 minutos
+
+**Você vai precisar de:** [Docker Desktop](https://www.docker.com/products/docker-desktop/),
+[Python 3.12+](https://www.python.org/downloads/) e [Git](https://git-scm.com/).
 
 ```powershell
-git clone <url-do-repositório> itsm-engine
+git clone https://github.com/Elfarias/itsm-engine.git
 cd itsm-engine
-Copy-Item .env.example .env          # depois edite as senhas no .env
+Copy-Item .env.example .env        # edite as senhas dentro do .env
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e ".[test]"
-.\start-dev.ps1                      # sobe o banco, cria as tabelas e inicia a API
+.\start-dev.ps1                    # sobe o banco, cria as tabelas e inicia a API
 ```
 
-Abra **<http://127.0.0.1:8000/docs>**: é uma página onde dá para testar
-todas as rotas pelo navegador. O [tutorial guiado](docs/03-tutorial.md)
-mostra o que fazer ali, passo a passo.
+Pronto! Abra **<http://127.0.0.1:8000/docs>** e teste todas as rotas pelo
+navegador.
 
-Para parar: `.\stop-dev.ps1`. Para rodar os testes: `.venv\Scripts\python.exe -m pytest`.
+> 🧭 **Primeira vez?** O [guia de instalação](docs/02-instalacao.md) explica
+> cada passo (Windows, Linux e Mac) e o [tutorial](docs/03-tutorial.md) leva
+> você por 7 cenários em 20 minutos.
 
-## Documentação
-
-| Documento | Para quem | Conteúdo |
-| --- | --- | --- |
-| [docs/01-o-problema.md](docs/01-o-problema.md) | Todos | O que é triagem, por que é difícil, por que IA sozinha não basta |
-| [docs/02-instalacao.md](docs/02-instalacao.md) | Quem vai instalar | Passo a passo para Windows, Linux e Mac |
-| [docs/03-tutorial.md](docs/03-tutorial.md) | Quem quer aprender | Roteiro guiado de 20 minutos com 5 cenários |
-| [docs/04-como-funciona.md](docs/04-como-funciona.md) | Quem vai mexer no código | Fluxo, regras, estados e onde fica cada coisa |
-| [docs/05-adaptar-dados.md](docs/05-adaptar-dados.md) | Quem vai implantar | Trocar o catálogo e a KEDB pelos dados da empresa |
-| [docs/glossario.md](docs/glossario.md) | Todos | Termos de ITSM em linguagem simples |
-| [docs/problemas-comuns.md](docs/problemas-comuns.md) | Quem travou | Erros conhecidos e como resolver |
-| [ROADMAP.md](ROADMAP.md) | Quem vai evoluir o projeto | Fases futuras com arquitetura, desenho e instruções |
-| [docs/integracoes/](docs/integracoes/) | Quem vai integrar | Guias verificados para GLPI e ServiceNow |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Referência técnica | Arquitetura detalhada, estados, resiliência e segurança |
-| [PROJECT.md](PROJECT.md) | Referência | Escopo, requisitos e entregas verificadas |
-| [TECHNOLOGY-STACK.md](TECHNOLOGY-STACK.md) | Referência | Tecnologias e justificativas |
-
-## Uso da API
-
-Os exemplos usam PowerShell. Em Linux/Mac, os equivalentes com `curl`
-estão no [tutorial](docs/03-tutorial.md). O jeito mais fácil, porém, é
-usar a página **<http://127.0.0.1:8000/docs>**.
-
-### Criar e consultar um chamado
+<details>
+<summary><b>Exemplo: um chamado do começo ao fim</b></summary>
 
 ```powershell
-$ticket = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/tickets" `
-  -ContentType "application/json" `
-  -Body '{"description":"Falha no endpoint"}'
+# 1. Criar o chamado
+$ticket = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/tickets" `
+  -ContentType "application/json" -Body '{"description":"Notebook não liga"}'
 
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)"
-```
-
-A descrição deve ter de 1 a 4000 caracteres e não pode ser só espaços. A
-resposta `201` traz `id`, `description`, `status` (`NOVO`) e
-`created_at`. A consulta retorna `404` para chamado inexistente e `503`
-se o banco estiver indisponível.
-
-## Interpretação local por LLM
-
-Configure `OPENROUTER_API_KEY` e `OPENROUTER_MODEL` no arquivo `.env`.
-Esses valores não devem ser incluídos na requisição. Com um chamado já
-criado, solicite uma proposta sem enviar outro corpo ou uma descrição:
-
-```powershell
-$proposal = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)/interpretation"
-
-$proposal
-```
-
-A API carrega a descrição já persistida e envia somente esse texto como dado
-do chamado ao OpenRouter. O provedor não recebe o ID, outros campos do
-chamado, dados do catálogo ou da KEDB. A resposta contém candidatos textuais de
-serviço e ativo, impacto, urgência, sintomas, evidências, informações
-ausentes, incertezas, resumo técnico e o bloco consultivo `kedb` com status e
-correspondências determinísticas da base de erros conhecidos (com instruções de
-contorno para avaliação do operador). Campos não determinados podem ficar
-nulos.
-
-A proposta serve para revisão; ela não é persistida, não muda o estado,
-classificação, revisão ou auditoria do chamado e não calcula prioridade
-nem equipe. Depois de revisar e resolver os fatos, solicite separadamente
-a triagem determinística em `POST /tickets/{ticket_id}/triage`.
-
-A rota é local e não exige autenticação. Use-a somente com o servidor
-ligado a `127.0.0.1`; não a exponha à rede pública. Ela retorna `404`
-para um chamado inexistente, `503` se a configuração estiver ausente ou
-o provedor estiver indisponível, expirar ou limitar a chamada, e `502`
-se a resposta do provedor for inválida. Não há retry automático. Se o
-banco falhar apenas na consulta à KEDB, a proposta é retornada mesmo
-assim, com `kedb.status` igual a `UNAVAILABLE`.
-
-## Triagem determinística
-
-Envie os fatos confirmados, usando os IDs do catálogo:
-
-```powershell
+# 2. Fazer a triagem com os fatos confirmados
 $body = @{
   expected_revision = 0
-  facts = @{
-    service_id = "service-endpoint"
-    asset_id = "asset-laptop-001"
-    impact = "ALTO"
-    urgency = "ALTA"
-  }
+  facts = @{ service_id = "service-endpoint"; asset_id = "asset-laptop-001";
+             impact = "ALTO"; urgency = "ALTA" }
 } | ConvertTo-Json -Depth 3
 
-Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)/triage" `
-  -ContentType "application/json" `
-  -Body $body
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)/triage" `
+  -ContentType "application/json" -Body $body
 ```
 
-- `expected_revision` é a revisão que você viu por último (começa em `0`).
-  Ela impede que duas pessoas sobrescrevam o trabalho uma da outra.
-- `facts` é o retrato **completo**: um campo omitido fica vazio, não
-  herda o valor anterior.
-- Impacto: `ALTO`, `MEDIO`, `BAIXO`. Urgência: `ALTA`, `MEDIA`, `BAIXA`.
+Resposta (resumida):
 
-| Resposta | Quando |
+```json
+{
+  "status": "EM_TRIAGEM",
+  "priority": "P1",
+  "target_team": "team-workplace",
+  "catalog_version": "catalog-v1",
+  "facts_revision": 1
+}
+```
+
+Todas as rotas e códigos de resposta estão na
+[referência da API](docs/06-referencia-api.md).
+
+</details>
+
+<details>
+<summary><b>Comandos do dia a dia</b></summary>
+
+| Para... | Rode |
 | --- | --- |
-| `200` + `EM_TRIAGEM` | Fatos completos e consistentes: vem com `priority` e `target_team` |
-| `200` + `PENDENTE_INFORMACAO` | Falta algum fato, ou o ativo não pertence ao serviço |
-| `404` | Chamado não existe |
-| `422` | Corpo inválido, valor fora da lista ou serviço/ativo inexistente no catálogo |
-| `409` | Revisão desatualizada, ou chamado já triado recebendo fatos diferentes |
-| `503` | Banco indisponível ou nenhum catálogo ativo |
+| Iniciar banco e API | `.\start-dev.ps1` |
+| Parar tudo | `.\stop-dev.ps1` |
+| Rodar os testes | `.venv\Scripts\python.exe -m pytest` |
+| Aplicar migrações novas | `.venv\Scripts\python.exe -m app.migrate` |
+| Apagar o banco local e recomeçar | `docker compose down -v` |
 
-**Matriz de prioridade:**
+</details>
 
-| Impacto \ Urgência | ALTA | MEDIA | BAIXA |
-| --- | --- | --- | --- |
-| **ALTO** | P1 | P2 | P2 |
-| **MEDIO** | P2 | P3 | P3 |
-| **BAIXO** | P3 | P4 | P4 |
+## 📖 Documentação
 
-A equipe vem do mapeamento serviço → equipe do catálogo ativo; quem chama
-não escolhe a equipe.
+| | Documento | Para quem |
+| :---: | --- | --- |
+| 🎯 | [O problema](docs/01-o-problema.md) | Todos: o que é triagem e por que a IA sozinha não basta |
+| 🛠️ | [Instalação](docs/02-instalacao.md) | Quem vai instalar, passo a passo |
+| 🎓 | [Tutorial](docs/03-tutorial.md) | Quem quer aprender usando: 7 cenários guiados |
+| ⚙️ | [Como funciona](docs/04-como-funciona.md) | Quem vai mexer no código |
+| 🗂️ | [Adaptar os dados](docs/05-adaptar-dados.md) | Quem vai usar o catálogo e a KEDB da empresa |
+| 🔌 | [Referência da API](docs/06-referencia-api.md) | Quem vai chamar as rotas |
+| 🔗 | [Integrações](docs/integracoes/) | Quem vai conectar ao GLPI ou ServiceNow |
+| 🆘 | [Problemas comuns](docs/problemas-comuns.md) | Quem travou em algum erro |
+| 📘 | [Glossário](docs/glossario.md) | Termos de ITSM em linguagem simples |
+| 🏛️ | [Arquitetura](ARCHITECTURE.md) · [Escopo](PROJECT.md) · [Tecnologias](TECHNOLOGY-STACK.md) | Referência técnica |
 
-## Estados do chamado
+## 🗺️ Roadmap
 
-| Estado | Significado | Usado na v0.1? |
-| --- | --- | --- |
-| `NOVO` | Chamado criado, ainda sem triagem | Sim |
-| `EM_TRIAGEM` | Triado: tem prioridade e equipe | Sim |
-| `PENDENTE_INFORMACAO` | Faltam dados para decidir | Sim |
-| `CLASSIFICADO` | Resultado enviado a um ITSM externo | Reservado (ROADMAP) |
-| `ERRO_INTEGRACAO` | Falha ao enviar ao ITSM externo | Reservado (ROADMAP) |
+```mermaid
+flowchart LR
+    V01([v0.1 ✅]) --> F1[F1<br/>Instalação<br/>com 1 comando]
+    F1 --> F2[F2<br/>Triagem<br/>assistida]
+    F2 --> F3[F3<br/>Base de<br/>integração]
+    F3 --> F4[F4<br/>GLPI e<br/>ServiceNow]
+    F4 --> F5[F5<br/>Ciclo<br/>operacional]
+    F4 --> F6[F6<br/>Autoatendimento<br/>com IA]
+    F5 --> F7[F7<br/>Produção]
+    F6 --> F7
+```
 
-## Limitações da versão 0.1
+Cada fase tem o problema que resolve, o desenho da arquitetura, o passo a
+passo e o critério de "pronto". [Ver o roadmap completo →](ROADMAP.md)
 
-- A KEDB só encontra resultados quando o texto sugerido pela IA coincide
-  exatamente com o cadastrado.
-- A sugestão da IA vem em texto ("VPN corporativa"); a tradução para os
-  IDs do catálogo é manual.
-- A equipe é escolhida só pelo serviço; ainda não há grupo responsável
-  por ativo (CMDB) nem criticidade de serviço.
-- A API é local (`127.0.0.1`), sem autenticação, e não se integra a
-  ferramentas ITSM de mercado.
-- Os dados de catálogo e KEDB são de exemplo.
+## ⚠️ Limitações conhecidas da v0.1
 
-Cada item tem uma evolução planejada no [ROADMAP.md](ROADMAP.md).
+- A KEDB só encontra erros cujo texto coincide **exatamente** com o sugerido pela IA.
+- Traduzir a sugestão da IA ("VPN corporativa") para o ID do catálogo é manual.
+- A equipe é escolhida só pelo serviço; ainda não há dono por ativo (CMDB) nem criticidade.
+- Roda apenas localmente (`127.0.0.1`), sem autenticação e sem integração com ITSM de mercado.
+- Catálogo e KEDB têm dados de exemplo.
 
-## Segurança
+Todas têm solução planejada no [roadmap](ROADMAP.md).
 
-- O LLM recebe somente a descrição do chamado; não acessa o banco nem
-  executa ações.
-- O texto do chamado é tratado como dado não confiável (proteção contra
-  *prompt injection*) e a resposta da IA é validada por schema.
-- A aplicação usa uma role de banco com permissões mínimas: ela não pode
-  alterar catálogos nem apagar ou editar a auditoria.
-- `.env` fica fora do Git. Não reutilize as senhas de exemplo.
+## 🧱 Tecnologias
+
+**Python 3.12** · **FastAPI** · **Pydantic** · **PostgreSQL 17** ·
+**psycopg 3** · **Docker Compose** · **OpenRouter** (acesso a vários
+modelos de IA) · **pytest** com banco real em container.
+Os motivos de cada escolha estão em [TECHNOLOGY-STACK.md](TECHNOLOGY-STACK.md).
+
+## 🔒 Segurança
+
+- A IA recebe **somente** a descrição do chamado; não acessa o banco nem executa ações.
+- A aplicação usa um usuário de banco com permissões mínimas.
+- Segredos ficam no `.env`, que está fora do Git. Não reutilize as senhas de exemplo.
+- Não exponha a API à internet nesta versão.
+
+## 📄 Licença
+
+Distribuído sob a licença [MIT](LICENSE): você pode usar, copiar, modificar
+e distribuir, desde que mantenha o aviso de copyright.
