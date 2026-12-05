@@ -7,3 +7,6 @@ __pycache__/
 .claude/skills/the-judge/
 .cursor/skills/the-judge/
 .windsurf/skills/the-judge/
+*.pyc
+*.egg-info/
+node_modules/
