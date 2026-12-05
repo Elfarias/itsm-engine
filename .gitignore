@@ -4,9 +4,11 @@ __pycache__/
 .pytest_cache/
 .vscode/
 *.lnk
-.claude/skills/the-judge/
-.cursor/skills/the-judge/
-.windsurf/skills/the-judge/
+# Ferramentas de IA usadas no desenvolvimento (locais, não fazem parte do produto)
+.claude/
+.cursor/
+.windsurf/
+.agents/
 *.pyc
 *.egg-info/
 node_modules/
