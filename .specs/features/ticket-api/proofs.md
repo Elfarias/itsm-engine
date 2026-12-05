@@ -36,7 +36,7 @@ tests/unit/test_ticket_schemas.py::test_ticket_response_schema_exposes_specified
 
 ============================== warnings summary ===============================
 ..\..\AppData\Local\Programs\Python\Python312\Lib\site-packages\fastapi\testclient.py:1
-  C:\Users\Elon\AppData\Local\Programs\Python\Python312\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  <site-packages>\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html

@@ -82,10 +82,10 @@ notepad .env                     # Linux/Mac: nano .env  (ou outro editor)
 Troque os três valores `replace-with-...` por senhas suas:
 
 ```ini
-POSTGRES_OWNER_PASSWORD=Dono7f3a9c2e
-POSTGRES_RUNTIME_PASSWORD=App41b8d0e6
+POSTGRES_OWNER_PASSWORD=troque-senha-do-dono
+POSTGRES_RUNTIME_PASSWORD=troque-senha-da-app
 POSTGRES_PORT=55432
-DATABASE_URL=host=127.0.0.1 port=55432 dbname=itsm user=itsm_runtime password=App41b8d0e6
+DATABASE_URL=host=127.0.0.1 port=55432 dbname=itsm user=itsm_runtime password=troque-senha-da-app
 ```
 
 **Atenção, este é o erro mais comum:**

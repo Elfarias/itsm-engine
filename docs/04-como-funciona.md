@@ -199,7 +199,6 @@ itsm-engine/
 ├── PROJECT.md                 Escopo, requisitos e painel das entregas verificadas
 ├── ARCHITECTURE.md            Referência técnica detalhada
 ├── TECHNOLOGY-STACK.md        Tecnologias escolhidas e por quê
-├── IMPLEMENTATION-PLAN.md     Plano original do MVP (histórico; as fases futuras estão no ROADMAP)
 │
 ├── app/                       CÓDIGO DA APLICAÇÃO
 │   ├── main.py                Cria a API, valida a configuração e sobe o servidor em 127.0.0.1:8000
@@ -239,10 +238,10 @@ itsm-engine/
 │   └── integration/           Testes com PostgreSQL real e descartável (conftest.py sobe o container)
 │
 ├── docs/                      DOCUMENTAÇÃO DIDÁTICA (esta pasta)
-│   └── integracoes/           Guias verificados para GLPI e ServiceNow
+│   ├── integracoes/           Guias verificados para GLPI e ServiceNow
+│   └── historico/             Plano original do MVP (substituído pelo ROADMAP)
 │
-├── .specs/features/           Evidências de cada entrega: spec, design, tarefas, provas e verificação
-└── .claude/skills/            Ferramentas do assistente de IA usado no desenvolvimento (não são o produto)
+└── .specs/features/           Evidências de cada entrega: spec, design, tarefas, provas e verificação
 ```
 
 ### Onde mexer para...

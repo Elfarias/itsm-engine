@@ -18,9 +18,9 @@
 
 ```
 ============================= test session starts =============================
-platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Elon\AppData\Local\Programs\Python\Python312\python.exe
+platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0 -- <python>
 cachedir: .pytest_cache
-rootdir: C:\Users\Elon\.copilot\session-state\49a0cb37-ceb0-4ddf-9fe0-43d8c8a061b5\progress-tracker-final-verification-worktree
+rootdir: <projeto>
 configfile: pyproject.toml
 plugins: anyio-4.16.0
 collecting ... collected 4 items
