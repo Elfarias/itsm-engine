@@ -1,18 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "itsm-engine"
 version = "0.1.0"
+description = "Triagem de chamados de TI: a IA sugere, regras determinísticas decidem."
+requires-python = ">=3.12"
 dependencies = [
-    "fastapi",
-    "psycopg[binary]",
-    "python-dotenv",
-    "uvicorn",
+    "fastapi>=0.162,<1",
+    "psycopg[binary]>=3.3,<4",
+    "python-dotenv>=1.2,<2",
+    "uvicorn>=0.54,<1",
 ]
 
 [project.optional-dependencies]
 test = [
-    "httpx",
-    "pytest",
+    "httpx>=0.28,<1",
+    "pytest>=9,<10",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

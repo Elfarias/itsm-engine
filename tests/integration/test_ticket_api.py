@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
 import psycopg
+import pytest
 from fastapi.testclient import TestClient
 
 from app.tickets.repository import create_ticket
@@ -304,3 +305,22 @@ def test_get_returns_ticket_after_app_restart(
 
     assert read_status == 200
     assert retrieved_ticket == created_ticket
+
+
+def test_read_ticket_returns_503_when_database_is_unreachable(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with socket.socket() as port_socket:
+        port_socket.bind(("127.0.0.1", 0))
+        unused_port = port_socket.getsockname()[1]
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        f"host=127.0.0.1 port={unused_port} dbname=itsm user=nobody "
+        "password=nobody connect_timeout=2",
+    )
+
+    response = api_client.get(f"/tickets/{uuid4()}")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Ticket lookup unavailable"}

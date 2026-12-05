@@ -44,7 +44,13 @@ def post_ticket(request: TicketCreate) -> TicketResponse:
 
 @router.get("/tickets/{ticket_id}", response_model=TicketResponse)
 def read_ticket(ticket_id: UUID) -> TicketResponse:
-    ticket = get_ticket(os.environ["DATABASE_URL"], ticket_id)
+    try:
+        ticket = get_ticket(os.environ["DATABASE_URL"], ticket_id)
+    except psycopg.Error as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Ticket lookup unavailable",
+        ) from error
     if ticket is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
