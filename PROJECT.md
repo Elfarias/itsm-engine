@@ -2,7 +2,7 @@
 
 **Nome do projeto:** ITSM Agent
 **Versão do documento:** 1.0
-**Status:** Acompanhamento centralizado; consultas à KEDB concluídas e verificadas
+**Status:** Fase v0.1 concluída e verificada. A evolução está planejada no [ROADMAP.md](ROADMAP.md).
 **Idioma:** Português (Brasil)
 
 ## 1. Visão geral
@@ -55,9 +55,9 @@ IA.
 | Triagem determinística | Concluída e verificada | Catálogos versionados, regras de prioridade e roteamento, controle de revisão, estados e auditoria transacional. | [Spec](.specs/features/ticket-triage/spec.md) | [Tarefas](.specs/features/ticket-triage/tasks.md) | [Verificação](.specs/features/ticket-triage/verification.md) |
 | API local de triagem determinística | Concluída e verificada | Avaliar chamados existentes por fatos estruturados na rota local. | [Spec](.specs/features/ticket-triage-api/spec.md) | [Tarefas](.specs/features/ticket-triage-api/tasks.md) | [Verificação](.specs/features/ticket-triage-api/verification.md) |
 | Interpretação de descrições em texto livre por LLM | Concluída e verificada | OpenRouter propõe fatos estruturados a partir da descrição salva, sem alterar o chamado. | [Spec](.specs/features/llm-ticket-interpretation/spec.md) | [Tarefas](.specs/features/llm-ticket-interpretation/tasks.md) | [Verificação](.specs/features/llm-ticket-interpretation/verification.md) |
-| Consultas à KEDB | Em andamento; aguardando verificação independente | Base local de erros conhecidos com matching determinístico e orientações de contorno para o operador. | [Spec](.specs/features/kedb-lookup/spec.md) | [Tarefas](.specs/features/kedb-lookup/tasks.md) | [Verificação](.specs/features/kedb-lookup/verification.md) |
+| Consultas à KEDB | Concluída e verificada | Base local de erros conhecidos com matching determinístico e orientações de contorno para o operador. | [Spec](.specs/features/kedb-lookup/spec.md) | [Tarefas](.specs/features/kedb-lookup/tasks.md) | [Verificação](.specs/features/kedb-lookup/verification.md) |
 
-**Em andamento:** consultas à KEDB, aguardando verificação independente.
+**Em andamento:** nenhuma entrega. A fase v0.1 está encerrada; a próxima evolução está descrita no [ROADMAP.md](ROADMAP.md).
 
 **Regra de atualização:** ao concluir cada entrega ou alterar seu status, atualize esta tabela e o backlog no `PROJECT.md` no mesmo commit da entrega.
 
@@ -73,7 +73,8 @@ IA.
 | Execução automática de procedimentos de correção em infraestrutura | Planejada, sem prioridade |
 
 Esses itens poderão ser reconsiderados somente quando houver requisito
-concreto que os justifique.
+concreto que os justifique. A ordem sugerida, a arquitetura e as
+instruções de cada evolução estão no [ROADMAP.md](ROADMAP.md).
 
 ## 5. Usuários e atores
 
@@ -111,14 +112,18 @@ concreto que os justifique.
    e a versão persistidos, mesmo após mudança do catálogo ativo.
    Revisões concorrentes desatualizadas geram conflito explícito.
 
-Esta fatia não extrai fatos do texto do chamado nem envia atualizações a
-um sistema ITSM externo. Esses fluxos ficam para etapas futuras.
+Em uma operação separada, `POST /tickets/{ticket_id}/interpretation`
+pede ao LLM uma proposta de fatos a partir da descrição salva e consulta a
+KEDB local. A proposta não altera o chamado: uma pessoa ou sistema revisa
+os fatos e só então chama a triagem. A fase v0.1 não envia atualizações a
+um sistema ITSM externo; isso está no [ROADMAP.md](ROADMAP.md).
 
 ## 7. Requisitos funcionais
 
-Os requisitos descrevem o produto-alvo. Consultas à KEDB e integração ITSM permanecem planejadas para etapas
-futuras, conforme o escopo acima. A interpretação por LLM está em
-implantação e retorna uma proposta revisável, sem executar a triagem.
+Os requisitos descrevem o produto-alvo. Na fase v0.1 estão atendidos
+RF-01, RF-02, RF-03, RF-05 (correspondência exata), RF-07, RF-08, RF-09
+(para os estados usados) e RF-11. RF-04, RF-06, RF-10 e RF-12 dependem
+das próximas fases do [ROADMAP.md](ROADMAP.md).
 
   -----------------------------------------------------------------------
   ID                                  Requisito
@@ -193,8 +198,10 @@ A matriz aprovada para esta fatia é:
 | Médio | P2 | P3 | P3 |
 | Baixo | P3 | P4 | P4 |
 
-O serviço valida impacto e urgência por valores fechados. A origem dos
-fatos e sua extração de texto livre serão definidas para uma etapa futura.
+O serviço valida impacto e urgência por valores fechados. Na v0.1, o
+LLM apenas sugere impacto e urgência a partir do texto; quem chama a
+triagem confirma os valores. Critérios objetivos (criticidade do serviço,
+número de afetados) estão planejados no [ROADMAP.md](ROADMAP.md).
 
 ### 9.2 Roteamento
 
@@ -221,7 +228,10 @@ A fatia determinística é funcional quando demonstra:
 - Retry idempotente, conflito de revisão e auditoria transacional.
 - Avaliação de chamados existentes pela API local restrita a
   `127.0.0.1`.
-- Execução local por Docker Compose e testes automatizados.
+- Proposta de fatos por LLM e consulta consultiva à KEDB, sem alterar o
+  chamado.
+- Execução local por Docker Compose, migrações controladas
+  (`python -m app.migrate`) e testes automatizados.
 
 ## 11. Premissas e decisões pendentes
 

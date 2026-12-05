@@ -1,7 +1,10 @@
 # ARCHITECTURE — ITSM Agent
 
-**Versão:** 1.0
-**Status:** API local de chamados, triagem determinística e interpretação local por LLM
+**Versão:** 1.1 (fase v0.1 concluída)
+**Status:** API local de chamados, triagem determinística, interpretação
+local por LLM e consulta à KEDB. A arquitetura-alvo das próximas fases
+está no [ROADMAP.md](ROADMAP.md); uma explicação didática está em
+[docs/04-como-funciona.md](docs/04-como-funciona.md).
 
 ## 1. Objetivo
 
@@ -226,6 +229,8 @@ contra um administrador do banco.
 | `support_teams` | Equipes identificadas por versão |
 | `service_team_mappings` | Mapeamento único de serviço para equipe em cada versão |
 | `audit_events` | Eventos append-only de criação e avaliação do chamado |
+| `kedb_entries` | Erros conhecidos sintéticos: serviço, sintomas e solução de contorno (somente leitura para a aplicação) |
+| `schema_migrations` | Controle das migrações já aplicadas por `python -m app.migrate` |
 
 ### 5.1 Tickets
 
@@ -479,13 +484,22 @@ Cenários mínimos:
 
 ## 11. Implantação
 
-Ambiente inicial:
+Ambiente da fase v0.1 (desenvolvimento local):
 
-- Um container para a aplicação FastAPI.
-- Um container para PostgreSQL.
+- PostgreSQL 17 em container, via Docker Compose, publicado somente em
+  `127.0.0.1`. O script `docker/postgres/init/001-roles.sql` cria a role
+  `itsm_runtime` na primeira inicialização do volume.
+- Migrações aplicadas por `python -m app.migrate` com a role
+  `itsm_owner`. A tabela `schema_migrations` garante que cada arquivo de
+  `migrations/` seja aplicado uma única vez, em ordem.
+- A aplicação FastAPI roda como processo Python local
+  (`python -m app.main`) e escuta somente em `127.0.0.1:8000`. Ela se
+  recusa a iniciar sem `DATABASE_URL`.
 - A interpretação consome OpenRouter por API externa síncrona, com
   `OPENROUTER_API_KEY` e `OPENROUTER_MODEL` configurados localmente.
-- Docker Compose para desenvolvimento local.
+
+Containerizar a própria aplicação (instalação com um único comando) é a
+primeira evolução do [ROADMAP.md](ROADMAP.md).
 
 A implantação futura poderá utilizar serviço gerenciado de containers,
 como AWS ECS ou Azure Container Apps. A escolha da nuvem e os requisitos
@@ -494,7 +508,27 @@ de produção ainda precisam ser confirmados.
 Kubernetes, mensageria e alta disponibilidade distribuída estão fora do
 escopo inicial.
 
-## 12. Riscos e decisões pendentes
+## 12. Limitações conhecidas da fase v0.1
+
+- **KEDB por correspondência exata:** o serviço candidato e os sintomas
+  propostos pelo LLM precisam coincidir, após normalização, com o texto
+  cadastrado. Variações de escrita ("VPN da empresa" × "vpn corporativa")
+  não encontram resultado. As consultas não têm limite de resultados.
+- **Candidatos não viram IDs:** a proposta traz texto livre; quem chama a
+  triagem precisa traduzir para `service_id` e `asset_id` do catálogo.
+- **Roteamento só por serviço:** o ativo é usado apenas para checar
+  consistência; não há grupo responsável por ativo nem criticidade de
+  serviço.
+- **Dados sintéticos:** os nomes de serviço da KEDB de exemplo não
+  correspondem aos serviços do catálogo de exemplo.
+- **Conexão por requisição:** cada chamada abre uma conexão nova com o
+  PostgreSQL, sem pool. Suficiente para uso local.
+- **Estados reservados:** `CLASSIFICADO` e `ERRO_INTEGRACAO` existem no
+  esquema, mas nenhum fluxo da v0.1 os alcança.
+
+Cada limitação tem uma evolução correspondente no [ROADMAP.md](ROADMAP.md).
+
+## 13. Riscos e decisões pendentes
 
 - Definir autenticação e autorização caso a API venha a ser exposta além
   do loopback.
@@ -504,7 +538,7 @@ escopo inicial.
 - Definir como o solicitante fornece informações complementares.
 - Definir o mecanismo de reprocessamento autorizado.
 
-## 13. Critério de evolução
+## 14. Critério de evolução
 
 Adicionar um componente ou tecnologia somente quando houver requisito
 demonstrável que a arquitetura atual não atenda. A decisão deve

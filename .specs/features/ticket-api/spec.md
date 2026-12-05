@@ -119,7 +119,7 @@ Solicitantes precisam registrar incidentes e consultar o chamado resultante. O p
 
 - [PROJECT.md](../../../PROJECT.md) - escopo, atores, requisitos funcionais e estados do chamado.
 - [ARCHITECTURE.md](../../../ARCHITECTURE.md) - contrato de persistência, estado inicial e auditoria.
-- [MPLEMENTATION-PLAN.md](../../../MPLEMENTATION-PLAN.md) - sequência do MVP e primeiro marco técnico.
+- [IMPLEMENTATION-PLAN.md](../../../IMPLEMENTATION-PLAN.md) - sequência do MVP e primeiro marco técnico.
 - [TECHNOLOGY-STACK.md](../../../TECHNOLOGY-STACK.md) - FastAPI, Pydantic, PostgreSQL e pytest.
 - Decisões do usuário nesta conversa - escopo da funcionalidade, usuário, consulta por identificador, campos obrigatórios, uso local sem autenticação, ausência de idempotência, limite da descrição e auditoria de criação.
 

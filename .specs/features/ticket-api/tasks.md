@@ -27,7 +27,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `TECHNOLOGY-STACK.md` proposes pytest; `README.md`, `PROJECT.md`, and `MPLEMENTATION-PLAN.md` describe required test coverage but do not define test commands. No code, tests, or test/build configuration exist; strong defaults applied. The user confirmed unit and integration tests and `pytest -v`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `TECHNOLOGY-STACK.md` proposes pytest; `README.md`, `PROJECT.md`, and `IMPLEMENTATION-PLAN.md` describe required test coverage but do not define test commands. No code, tests, or test/build configuration exist; strong defaults applied. The user confirmed unit and integration tests and `pytest -v`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |

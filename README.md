@@ -1,119 +1,108 @@
 # ITSM Agent
 
-Plataforma de Triagem Inteligente de Incidentes de TI com IA, regras
-determinísticas, integração controlada e resiliência.
+**Triagem de chamados de TI em que a IA sugere e regras claras decidem.**
 
-> **Status:** API mínima de chamados, triagem determinística e interpretação
-> por LLM implementadas; integração ITSM externa no roadmap.
+> **Versão 0.1 — concluída e verificada.** Funciona localmente, com
+> dados de exemplo. A evolução (integração com GLPI e ServiceNow,
+> roteamento pelo CMDB etc.) está planejada no [ROADMAP.md](ROADMAP.md).
 
-## Visão geral
+## O problema em 1 minuto
 
-O ITSM Agent recebe chamados pela API e oferece um serviço interno de
-triagem determinística. Uma rota local também pode extrair uma proposta
-revisável da descrição salva do chamado. A interpretação não altera o
-chamado nem substitui a triagem determinística. O serviço de triagem avalia fatos estruturados com
-catálogos sintéticos versionados, calcula a prioridade pela matriz
-aprovada e seleciona a equipe pelo mapeamento do serviço. A triagem pode
-ser iniciada pela rota local `POST /tickets/{ticket_id}/triage`; o
-servidor permanece ligado somente a `127.0.0.1` e não expõe a rota à
-rede pública.
+Quando algo de TI quebra, alguém abre um **chamado**. Antes de um técnico
+começar a resolver, outra pessoa precisa fazer a **triagem**: entender o
+texto, descobrir qual serviço foi afetado, decidir a **prioridade**
+(P1 crítico … P4 baixo) e mandar para a **equipe certa**.
 
-Consultas à KEDB e integração ITSM externa permanecem no roadmap.
+Feita à mão, a triagem é **lenta** (o chamado espera na fila só para ser
+classificado), **inconsistente** (cada analista decide de um jeito) e
+**difícil de auditar** (ninguém sabe dizer depois por que virou P2).
 
-## Objetivos
+Usar só uma IA também não serve: ela pode inventar dados, decidir de
+forma imprevisível e ser manipulada pelo texto do chamado.
 
-- Reduzir tarefas repetitivas de triagem.
-- Preparar uma futura integração segura entre LLM e sistemas
-  corporativos.
-- Aplicar regras de negócio determinísticas.
-- Controlar estados e operações de integração.
-- Demonstrar idempotência, auditoria e recuperação de falhas.
-- Manter uma arquitetura simples e sustentável.
+**A ideia do projeto é dividir o trabalho, como na triagem de um pronto-socorro:**
 
-## Arquitetura resumida
+| Pronto-socorro | ITSM Agent |
+| --- | --- |
+| A enfermeira anota os sinais do paciente | A **IA** lê o texto e **sugere** os fatos (serviço, impacto, urgência) |
+| O médico confirma | Uma **pessoa** (ou sistema) confirma os fatos |
+| O **protocolo** define a cor da pulseira | **Regras fixas** definem a prioridade e a equipe |
+| "Esse caso já vimos; o tratamento é X" | A **KEDB** (base de erros conhecidos) sugere uma solução de contorno |
+| O prontuário registra tudo | A **auditoria** registra cada decisão |
 
-``` text
-Cliente
-        |
-        v
-FastAPI: criar / consultar chamados, propor interpretação e iniciar triagem
-        |
-        v
- PostgreSQL: chamados
-        |
-Interpretação local: descrição salva -> OpenRouter
-        |
-Chamador local revisa a proposta e resolve fatos estruturados
-        |
-        v
- Serviço interno de triagem
-        |
-        +----> Catálogo PostgreSQL versionado
-        |
-        +----> Regras de impacto, urgência e prioridade
-        |
-        +----> Auditoria transacional
+Explicação completa: [docs/01-o-problema.md](docs/01-o-problema.md).
 
-Futuro: consultas à KEDB / integração ITSM externa
+## O que a versão 0.1 faz
+
+```text
+ 1. Criar chamado          POST /tickets
+                              │  grava o chamado (estado NOVO) + auditoria
+                              ▼
+ 2. Pedir sugestão à IA    POST /tickets/{id}/interpretation      (opcional)
+                              │  a IA lê a descrição e sugere fatos;
+                              │  a KEDB sugere erros conhecidos.
+                              │  NADA é gravado: é só uma proposta.
+                              ▼
+    Uma pessoa revisa e confirma os fatos (IDs do catálogo)
+                              │
+                              ▼
+ 3. Fazer a triagem        POST /tickets/{id}/triage
+                              │  regras calculam prioridade e equipe
+                              ▼
+    EM_TRIAGEM (com prioridade e equipe)  ou  PENDENTE_INFORMACAO (faltam dados)
 ```
 
-## Stack principal
+Garantias: repetir a mesma requisição não duplica efeitos; duas pessoas
+editando ao mesmo tempo recebem um conflito explícito (nada é
+sobrescrito); toda decisão fica na auditoria, que a aplicação não
+consegue apagar nem alterar.
 
-- Python
-- FastAPI
-- Pydantic
-- PostgreSQL
-- Docker e Docker Compose
-- OpenRouter para propostas de interpretação; integração ITSM externa e
-  retries permanecem no roadmap
+## Instalação rápida
 
-Não fazem parte da primeira versão: Kubernetes, Kafka, Redis, PGVector e
-arquitetura de microsserviços.
+Pré-requisitos: [Docker Desktop](https://www.docker.com/products/docker-desktop/),
+[Python 3.12+](https://www.python.org/downloads/) e Git.
+Passo a passo detalhado, com o que fazer se der erro:
+[docs/02-instalacao.md](docs/02-instalacao.md).
 
-Consulte [TECHNOLOGY-STACK.md](TECHNOLOGY-STACK.md) para justificativas
-e decisões.
+```powershell
+git clone <url-do-repositório> itsm-engine
+cd itsm-engine
+Copy-Item .env.example .env          # depois edite as senhas no .env
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\start-dev.ps1                      # sobe o banco, cria as tabelas e inicia a API
+```
+
+Abra **<http://127.0.0.1:8000/docs>**: é uma página onde dá para testar
+todas as rotas pelo navegador. O [tutorial guiado](docs/03-tutorial.md)
+mostra o que fazer ali, passo a passo.
+
+Para parar: `.\stop-dev.ps1`. Para rodar os testes: `.venv\Scripts\python.exe -m pytest`.
 
 ## Documentação
 
-  --------------------------------------------------------------------------------
-  Documento                                    Conteúdo
-  -------------------------------------------- -----------------------------------
-  [PROJECT.md](PROJECT.md)                     Objetivos, escopo, requisitos e
-                                               critérios de aceite
+| Documento | Para quem | Conteúdo |
+| --- | --- | --- |
+| [docs/01-o-problema.md](docs/01-o-problema.md) | Todos | O que é triagem, por que é difícil, por que IA sozinha não basta |
+| [docs/02-instalacao.md](docs/02-instalacao.md) | Quem vai instalar | Passo a passo para Windows, Linux e Mac |
+| [docs/03-tutorial.md](docs/03-tutorial.md) | Quem quer aprender | Roteiro guiado de 20 minutos com 5 cenários |
+| [docs/04-como-funciona.md](docs/04-como-funciona.md) | Quem vai mexer no código | Fluxo, regras, estados e onde fica cada coisa |
+| [docs/05-adaptar-dados.md](docs/05-adaptar-dados.md) | Quem vai implantar | Trocar o catálogo e a KEDB pelos dados da empresa |
+| [docs/glossario.md](docs/glossario.md) | Todos | Termos de ITSM em linguagem simples |
+| [docs/problemas-comuns.md](docs/problemas-comuns.md) | Quem travou | Erros conhecidos e como resolver |
+| [ROADMAP.md](ROADMAP.md) | Quem vai evoluir o projeto | Fases futuras com arquitetura, desenho e instruções |
+| [docs/integracoes/](docs/integracoes/) | Quem vai integrar | Guias verificados para GLPI e ServiceNow |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Referência técnica | Arquitetura detalhada, estados, resiliência e segurança |
+| [PROJECT.md](PROJECT.md) | Referência | Escopo, requisitos e entregas verificadas |
+| [TECHNOLOGY-STACK.md](TECHNOLOGY-STACK.md) | Referência | Tecnologias e justificativas |
 
-  [ARCHITECTURE.md](ARCHITECTURE.md)           Componentes, fluxo, dados, estados
-                                               e confiabilidade
+## Uso da API
 
-  [TECHNOLOGY-STACK.md](TECHNOLOGY-STACK.md)   Tecnologias, justificativas e itens
-                                               fora do escopo
-  --------------------------------------------------------------------------------
+Os exemplos usam PowerShell. Em Linux/Mac, os equivalentes com `curl`
+estão no [tutorial](docs/03-tutorial.md). O jeito mais fácil, porém, é
+usar a página **<http://127.0.0.1:8000/docs>**.
 
-## Fluxo de triagem
-
-1. A API valida e persiste o chamado no estado `NOVO`.
-2. Um cliente local envia os fatos estruturados e a revisão esperada a
-   `POST /tickets/{ticket_id}/triage`; a rota encaminha a solicitação ao
-   serviço de triagem determinística.
-3. O serviço bloqueia o chamado e carrega a versão ativa do catálogo.
-4. As regras validam referências e consistência do ativo, calculam a
-   prioridade pela matriz aprovada e obtêm a equipe do catálogo.
-5. O snapshot completo, o resultado, o estado e a auditoria são gravados
-   na mesma transação.
-6. Fatos completos deixam o chamado em `EM_TRIAGEM`; dados ausentes ou
-   conflitantes deixam-no em `PENDENTE_INFORMACAO`, sem prioridade ou
-   equipe.
-7. Uma reavaliação pendente substitui o snapshot completo. Retries
-   idênticos não duplicam efeitos; revisões concorrentes desatualizadas
-   geram conflito explícito.
-
-A proposta por LLM é uma operação separada: não altera o fluxo de triagem,
-não grava fatos e não cria eventos de auditoria. Consultas à KEDB e
-atualização de um ITSM externo não fazem parte do fluxo atual.
-
-## API local de triagem
-
-Depois de configurar `DATABASE_URL`, aplicar as migrações e iniciar o
-servidor local, crie um chamado e avalie-o usando o ID retornado:
+### Criar e consultar um chamado
 
 ```powershell
 $ticket = Invoke-RestMethod -Method Post `
@@ -121,36 +110,13 @@ $ticket = Invoke-RestMethod -Method Post `
   -ContentType "application/json" `
   -Body '{"description":"Falha no endpoint"}'
 
-$body = @{
-  expected_revision = 0
-  facts = @{
-    service_id = "service-endpoint"
-    asset_id = "asset-laptop-001"
-    impact = "ALTO"
-    urgency = "ALTA"
-  }
-} | ConvertTo-Json -Depth 3
-
-Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)/triage" `
-  -ContentType "application/json" `
-  -Body $body
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)"
 ```
 
-O corpo exige `expected_revision` não negativo e o objeto `facts`.
-`service_id`, `asset_id`, `impact` e `urgency` são opcionais; `facts`
-representa o snapshot completo, então campos omitidos não preservam
-valores de uma avaliação anterior. A resposta `200` inclui
-`ticket_id`, `status`, `facts`, `priority`, `target_team`,
-`catalog_version` e `facts_revision`. Fatos incompletos ou inconsistentes
-também retornam `200`, com `status` igual a `PENDENTE_INFORMACAO` e sem
-prioridade ou equipe.
-
-Os demais resultados são `404` para chamado inexistente, `422` para
-caminho, corpo, enum ou referência de catálogo inválidos, `409` para
-revisão desatualizada ou estado incompatível, e `503` para falha de
-persistência ou ausência de catálogo ativo. A rota não exige autenticação
-e deve ser usada somente no servidor local; não a exponha à rede pública.
+A descrição deve ter de 1 a 4000 caracteres e não pode ser só espaços. A
+resposta `201` traz `id`, `description`, `status` (`NOVO`) e
+`created_at`. A consulta retorna `404` para chamado inexistente e `503`
+se o banco estiver indisponível.
 
 ## Interpretação local por LLM
 
@@ -183,127 +149,87 @@ A rota é local e não exige autenticação. Use-a somente com o servidor
 ligado a `127.0.0.1`; não a exponha à rede pública. Ela retorna `404`
 para um chamado inexistente, `503` se a configuração estiver ausente ou
 o provedor estiver indisponível, expirar ou limitar a chamada, e `502`
-se a resposta do provedor for inválida. Não há retry automático.
+se a resposta do provedor for inválida. Não há retry automático. Se o
+banco falhar apenas na consulta à KEDB, a proposta é retornada mesmo
+assim, com `kedb.status` igual a `UNAVAILABLE`.
+
+## Triagem determinística
+
+Envie os fatos confirmados, usando os IDs do catálogo:
+
+```powershell
+$body = @{
+  expected_revision = 0
+  facts = @{
+    service_id = "service-endpoint"
+    asset_id = "asset-laptop-001"
+    impact = "ALTO"
+    urgency = "ALTA"
+  }
+} | ConvertTo-Json -Depth 3
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/tickets/$($ticket.id)/triage" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+- `expected_revision` é a revisão que você viu por último (começa em `0`).
+  Ela impede que duas pessoas sobrescrevam o trabalho uma da outra.
+- `facts` é o retrato **completo**: um campo omitido fica vazio, não
+  herda o valor anterior.
+- Impacto: `ALTO`, `MEDIO`, `BAIXO`. Urgência: `ALTA`, `MEDIA`, `BAIXA`.
+
+| Resposta | Quando |
+| --- | --- |
+| `200` + `EM_TRIAGEM` | Fatos completos e consistentes: vem com `priority` e `target_team` |
+| `200` + `PENDENTE_INFORMACAO` | Falta algum fato, ou o ativo não pertence ao serviço |
+| `404` | Chamado não existe |
+| `422` | Corpo inválido, valor fora da lista ou serviço/ativo inexistente no catálogo |
+| `409` | Revisão desatualizada, ou chamado já triado recebendo fatos diferentes |
+| `503` | Banco indisponível ou nenhum catálogo ativo |
+
+**Matriz de prioridade:**
+
+| Impacto \ Urgência | ALTA | MEDIA | BAIXA |
+| --- | --- | --- | --- |
+| **ALTO** | P1 | P2 | P2 |
+| **MEDIO** | P2 | P3 | P3 |
+| **BAIXO** | P3 | P4 | P4 |
+
+A equipe vem do mapeamento serviço → equipe do catálogo ativo; quem chama
+não escolhe a equipe.
 
 ## Estados do chamado
 
-- `NOVO`
-- `EM_TRIAGEM`
-- `PENDENTE_INFORMACAO`
-- `CLASSIFICADO`
-- `ERRO_INTEGRACAO`
+| Estado | Significado | Usado na v0.1? |
+| --- | --- | --- |
+| `NOVO` | Chamado criado, ainda sem triagem | Sim |
+| `EM_TRIAGEM` | Triado: tem prioridade e equipe | Sim |
+| `PENDENTE_INFORMACAO` | Faltam dados para decidir | Sim |
+| `CLASSIFICADO` | Resultado enviado a um ITSM externo | Reservado (ROADMAP) |
+| `ERRO_INTEGRACAO` | Falha ao enviar ao ITSM externo | Reservado (ROADMAP) |
 
-As transições permitidas e os fluxos de recuperação estão descritos em
-[ARCHITECTURE.md](ARCHITECTURE.md).
+## Limitações da versão 0.1
 
-## Estrutura de diretórios planejada
+- A KEDB só encontra resultados quando o texto sugerido pela IA coincide
+  exatamente com o cadastrado.
+- A sugestão da IA vem em texto ("VPN corporativa"); a tradução para os
+  IDs do catálogo é manual.
+- A equipe é escolhida só pelo serviço; ainda não há grupo responsável
+  por ativo (CMDB) nem criticidade de serviço.
+- A API é local (`127.0.0.1`), sem autenticação, e não se integra a
+  ferramentas ITSM de mercado.
+- Os dados de catálogo e KEDB são de exemplo.
 
-``` text
-itsm-agent/
-├── app/
-│   ├── api/
-│   ├── agent/
-│   ├── orchestrator/
-│   ├── tools/
-│   ├── rules/
-│   ├── domain/
-│   ├── persistence/
-│   ├── integrations/
-│   ├── resilience/
-│   └── audit/
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── resilience/
-├── migrations/
-├── docs/
-├── .env.example
-├── .gitignore
-├── Dockerfile
-├── compose.yaml
-└── README.md
-```
-
-A estrutura é uma referência inicial. Os diretórios podem ser ajustados
-sem alterar as responsabilidades arquiteturais.
-
-## Pré-requisitos previstos
-
-- Docker Engine ou Docker Desktop com Docker Compose.
-- Python na versão definida no ambiente do projeto, caso a execução
-    local fora de containers seja necessária.
-- Acesso à API OpenRouter apenas para usar a rota de interpretação.
-- Arquivo de configuração local baseado em `.env.example`.
-
-## Configuração
-
-1. Obtenha o código do repositório.
-2. Crie o arquivo `.env` a partir do modelo `.env.example`.
-3. Configure a conexão com PostgreSQL para executar a API atual.
-4. Inicie os serviços com Docker Compose, após a criação e validação do
-    `compose.yaml`.
-5. Execute as migrações do banco.
-6. Carregue os dados de referência de CMDB, equipes e KEDB.
-7. Execute os testes automatizados.
-
-Os comandos exatos serão documentados quando os arquivos de execução e
-migração estiverem implementados. Não mantenha credenciais reais no
-repositório.
-
-## Configurações esperadas
-
-Configure `DATABASE_URL` com a conexão da role `itsm_runtime`. Para
-interpretação, configure também `OPENROUTER_API_KEY` e
-`OPENROUTER_MODEL`. Mantenha o arquivo `.env` fora do controle de versão
-e não inclua esses valores em chamadas à API. Configurações de retry e
-backoff serão definidas para a futura integração ITSM externa.
-
-Para executar a API local de chamados, configure `DATABASE_URL` no
-arquivo `.env` com a conexão da role `itsm_runtime`. O servidor carrega
-esse arquivo e escuta em `127.0.0.1:8000` ao iniciar com
-`python -m app.main`; o PostgreSQL deve estar ativo e com as migrações
-aplicadas.
-
-## Testes essenciais
-
-- Contratos e validação da API.
-- Catálogo versionado e serviço inexistente.
-- Dados insuficientes e estado pendente.
-- Matriz de prioridade, roteamento e reavaliação de snapshots.
-- Retry idempotente, conflito de revisão e auditoria transacional.
-- Propostas estruturadas, respostas inválidas do LLM e fronteiras de
-  dados da interpretação.
-- Timeout, HTTP 500, resposta perdida e chave de idempotência em
-  integração externa (etapa futura).
-- Execuções concorrentes sobre o mesmo chamado.
-- Descrições de chamados como entrada não confiável para interpretação.
-- Permissões de escrita e restrições da auditoria.
+Cada item tem uma evolução planejada no [ROADMAP.md](ROADMAP.md).
 
 ## Segurança
 
-- O LLM recebe somente a descrição persistida como dado do chamado e não
-  acessa diretamente o banco de dados.
-- Ferramentas possuem escopo mínimo e argumentos validados.
-- Conteúdo de chamados e documentos recuperados é tratado como dado
-    não confiável.
-- `.env` é exclusivo para desenvolvimento e deve estar no
-    `.gitignore`.
-- Produção deve utilizar um serviço de gerenciamento de segredos.
-- A aplicação não deve registrar chaves, tokens ou dados sensíveis
-    desnecessários nos logs.
-
-## Limites da primeira versão
-
-Esta é uma aplicação modular única, não uma plataforma de
-microsserviços. Não há broker, cache distribuído, banco vetorial ou
-Kubernetes. A implantação inicial é voltada ao desenvolvimento e à
-demonstração controlada; a expressão "Enterprise-Ready" não deve ser
-usada como garantia de certificação, alta disponibilidade ou adequação
-automática a ambiente crítico.
-
-## Próximos passos
-
-1. Implementar consultas à KEDB.
-2. Implementar integração ITSM externa com retry, timeout e idempotência.
-3. Definir interfaces de complementação de chamados e experiência dos
-   operadores.
+- O LLM recebe somente a descrição do chamado; não acessa o banco nem
+  executa ações.
+- O texto do chamado é tratado como dado não confiável (proteção contra
+  *prompt injection*) e a resposta da IA é validada por schema.
+- A aplicação usa uma role de banco com permissões mínimas: ela não pode
+  alterar catálogos nem apagar ou editar a auditoria.
+- `.env` fica fora do Git. Não reutilize as senhas de exemplo.
