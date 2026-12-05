@@ -18,7 +18,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 - Use FastAPI and Pydantic for the HTTP API and contracts.
 - Use PostgreSQL through `psycopg` with explicit SQL. Store schema changes as SQL migrations; do not add an ORM or a migration framework for this slice.
-- Run PostgreSQL locally through Docker Compose for development and integration tests. The test setup starts the database before `pytest -v`.
+- Run `postgres:17-alpine` locally through Docker Compose for development and integration tests. The test setup starts the database before `pytest -v`.
 - Use separate schema-owner and application-runtime database roles. The runtime role receives only the table permissions needed by this feature; it cannot update or delete audit events.
 - Bind the unauthenticated development server to `127.0.0.1`. Preserve the submitted description after validating that it is not blank.
 - The project has no application code, test samples, test configuration, build configuration, or lint/type-check commands yet. `TECHNOLOGY-STACK.md` proposes pytest, and the user confirmed unit and integration tests with `pytest -v`.
@@ -27,7 +27,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `TECHNOLOGY-STACK.md` proposes pytest; `README.md`, `PROJECT.md`, and `MPLEMENTATION-PLAN.md` describe required test coverage but do not define test commands. No code, tests, or test/build configuration exist; strong defaults applied. The user confirmed unit and integration tests and `pytest -v`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `TECHNOLOGY-STACK.md` proposes pytest; `README.md`, `PROJECT.md`, and `IMPLEMENTATION-PLAN.md` describe required test coverage but do not define test commands. No code, tests, or test/build configuration exist; strong defaults applied. The user confirmed unit and integration tests and `pytest -v`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -94,14 +94,16 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] `pytest -v` can import and start the application.
-- [ ] The development server binds to loopback and does not listen on a public interface.
-- [ ] One runtime integration test proves the loopback binding.
-- [ ] Test count: 1 runtime integration test passes.
+- [x] `pytest -v` can import and start the application.
+- [x] The development server binds to loopback and does not listen on a public interface.
+- [x] One runtime integration test proves the loopback binding.
+- [x] Test count: 1 runtime integration test passes.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(api): bootstrap local FastAPI application`
+**Status**: Complete
+**Gate result**: `pytest -v` - 1 passed.
 
 ---
 
@@ -115,14 +117,16 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] The test fixture starts a healthy local PostgreSQL service before integration tests run.
-- [ ] The schema-owner and application-runtime roles are distinct and use local environment configuration without committed secrets.
-- [ ] One integration test verifies database readiness and role separation.
-- [ ] Test count: 1 database setup integration test passes.
+- [x] The test fixture starts a healthy local PostgreSQL service before integration tests run.
+- [x] The schema-owner and application-runtime roles are distinct and use local environment configuration without committed secrets.
+- [x] One integration test verifies database readiness and role separation.
+- [x] Test count: 1 database setup integration test passes.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `test(db): configure local PostgreSQL integration service`
+**Status**: Complete
+**Gate result**: `pytest -v` - 2 passed.
 
 ---
 
@@ -136,14 +140,16 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] The request schema accepts descriptions from 1 through 4,000 characters and rejects missing, blank, and whitespace-only descriptions and descriptions over 4,000 characters.
-- [ ] The response schema represents the identifier as UUID and includes description, status, and creation timestamp.
-- [ ] Four unit tests cover valid and invalid description boundaries and response fields.
-- [ ] Test count: 4 schema unit tests pass.
+- [x] The request schema accepts descriptions from 1 through 4,000 characters and rejects missing, blank, and whitespace-only descriptions and descriptions over 4,000 characters.
+- [x] The response schema represents the identifier as UUID and includes description, status, and creation timestamp.
+- [x] Four unit tests cover valid and invalid description boundaries and response fields.
+- [x] Test count: 4 schema unit tests pass.
 
 **Tests**: unit
 **Gate**: Quick
 **Commit**: `feat(tickets): define ticket API schemas`
+**Status**: Complete
+**Gate result**: `pytest -v` - 6 passed.
 
 ---
 
@@ -157,14 +163,16 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] The migration creates the ticket and audit-event schema with the specified defaults and constraints.
-- [ ] The runtime role can insert and read audit events but cannot update or delete them.
-- [ ] Two PostgreSQL integration tests verify schema constraints and runtime-role permissions.
-- [ ] Test count: 2 schema and permission integration tests pass.
+- [x] The migration creates the ticket and audit-event schema with the specified defaults and constraints.
+- [x] The runtime role can insert and read audit events but cannot update or delete them.
+- [x] Two PostgreSQL integration tests verify schema constraints and runtime-role permissions.
+- [x] Test count: 2 schema and permission integration tests pass.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(db): add ticket and append-only audit schema`
+**Status**: Complete
+**Gate result**: `pytest -v` - 8 passed.
 
 ---
 
@@ -178,14 +186,16 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] A successful repository operation commits the ticket and exactly one linked creation audit event.
-- [ ] A failure inserting the audit event rolls back the ticket and the event.
-- [ ] Two PostgreSQL integration tests prove transaction success and rollback.
-- [ ] Test count: 2 repository transaction integration tests pass.
+- [x] A successful repository operation commits the ticket and exactly one linked creation audit event.
+- [x] A failure inserting the audit event rolls back the ticket and the event.
+- [x] Two PostgreSQL integration tests prove transaction success and rollback.
+- [x] Test count: 2 repository transaction integration tests pass.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(tickets): persist ticket and audit event atomically`
+**Status**: Complete
+**Gate result**: `pytest -v` - 10 passed.
 
 ---
 
@@ -199,59 +209,65 @@ T7 -> T8
 
 **Done when**:
 
-- [ ] Lookup returns the stored identifier, description, state, and timestamp for an existing ticket.
-- [ ] Lookup returns a not-found result for an unknown UUID.
-- [ ] Two PostgreSQL integration tests cover existing and missing records.
-- [ ] Test count: 2 repository lookup integration tests pass.
+- [x] Lookup returns the stored identifier, description, state, and timestamp for an existing ticket.
+- [x] Lookup returns a not-found result for an unknown UUID.
+- [x] Two PostgreSQL integration tests cover existing and missing records.
+- [x] Test count: 2 repository lookup integration tests pass.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(tickets): add ticket lookup by UUID`
+**Status**: Complete
+**Gate result**: `pytest -v` - 12 passed.
 
 ---
 
 ### T7: Creating tickets through the REST endpoint
 
 **What**: Implement `POST /tickets` to validate the request, call the atomic repository operation, return the created ticket, and map persistence failure to `503`.
-**Where**: `app/tickets/routes.py`
+**Where**: `app/tickets/routes.py`, router wiring in `app/main.py`, dotenv dependency in `pyproject.toml`, `DATABASE_URL` configuration in `.env.example` and `README.md`, and integration tests in `tests/integration/conftest.py` and `tests/integration/test_ticket_api.py`.
 **Depends on**: T1, T3, T5
 **Reuses**: The FastAPI application from T1, schemas from T3, and repository operation from T5.
 **Requirement**: TKT-01, TKT-02, TKT-03, TKT-04, TKT-05, TKT-06, TKT-07
 
 **Done when**:
 
-- [ ] A valid local request without authentication returns `201` with a UUID v4, status `NOVO`, UTC creation time, and submitted description.
-- [ ] Missing, blank, whitespace-only, and over-limit descriptions return `422` without persisting a ticket.
-- [ ] Repeating the same valid request creates distinct tickets.
-- [ ] An audit persistence failure returns `503` and leaves neither ticket nor audit event persisted.
-- [ ] Six route integration tests cover creation, invalid input, maximum length, duplicate requests, unauthenticated local access, and transaction failure.
-- [ ] Test count: 6 route integration tests pass.
+- [x] A valid local request without authentication returns `201` with a UUID v4, status `NOVO`, UTC creation time, and submitted description.
+- [x] Missing, blank, whitespace-only, and over-limit descriptions return `422` without persisting a ticket.
+- [x] Repeating the same valid request creates distinct tickets.
+- [x] An audit persistence failure returns `503` and leaves neither ticket nor audit event persisted.
+- [x] Six route integration tests cover creation, invalid input, maximum length, duplicate requests, unauthenticated local access, and transaction failure.
+- [x] Test count: 6 route integration tests pass.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(api): add ticket creation endpoint`
+**Status**: Complete
+**Gate result**: `pytest -v` - 18 passed.
 
 ---
 
 ### T8: Retrieving tickets through the REST endpoint
 
 **What**: Implement `GET /tickets/{id}` to validate UUID path values, return persisted ticket fields, and report missing records.
-**Where**: `app/tickets/routes.py`
+**Where**: `app/tickets/routes.py` and integration tests in `tests/integration/test_ticket_api.py`.
 **Depends on**: T1, T3, T6, T7
 **Reuses**: The FastAPI application and route module from T1 and T7, the response schema from T3, and repository lookup from T6.
 **Requirement**: TKT-07, TKT-09, TKT-10, TKT-11, TKT-13
 
 **Done when**:
 
-- [ ] A local request without authentication returns `200` and the persisted identifier, description, state, and timestamp.
-- [ ] An unknown UUID returns `404`; a path value that is not a UUID returns `422`.
-- [ ] A ticket created before the application is restarted remains available after the application is restarted while PostgreSQL remains available.
-- [ ] Five route integration tests cover response fields, missing UUID, invalid UUID, application restart, and unauthenticated local access.
-- [ ] Test count: 5 route integration tests pass.
+- [x] A local request without authentication returns `200` and the persisted identifier, description, state, and timestamp.
+- [x] An unknown UUID returns `404`; a path value that is not a UUID returns `422`.
+- [x] A ticket created before the application is restarted remains available after the application is restarted while PostgreSQL remains available.
+- [x] Five route integration tests cover response fields, missing UUID, invalid UUID, application restart, and unauthenticated local access.
+- [x] Test count: 5 route integration tests pass.
 
 **Tests**: integration
 **Gate**: Full
 **Commit**: `feat(api): add ticket lookup endpoint`
+**Status**: Complete
+**Gate result**: `pytest -v` - 22 passed.
 
 ---
 
@@ -300,8 +316,8 @@ Proof: run tests | tests/integration/test_ticket_api.py::test_get_invalid_uuid_r
 
 ## Handoff
 
-**Settled mid-build**: User confirmed unit and integration tests with the single command `pytest -v`.
-**Dispatched**: none.
+**Settled mid-build**: User confirmed unit and integration tests with `pytest -v`; user chose `postgres:17-alpine` for local Compose, saying "postgres_image=postgres:17-alpine".
+**Dispatched**: Independent Verifier completed at HEAD `6b4b7d3`; screens review not applicable because no criterion cites a capture.
 **Walked**: not started.
 
 ## Phase Execution Map

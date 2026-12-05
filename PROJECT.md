@@ -2,25 +2,26 @@
 
 **Nome do projeto:** ITSM Agent
 **Versão do documento:** 1.0
-**Status:** Baseline de projeto — sujeito à validação durante a
-implementação
+**Status:** Fase v0.1 concluída e verificada. A evolução está planejada no [ROADMAP.md](ROADMAP.md).
 **Idioma:** Português (Brasil)
 
 ## 1. Visão geral
 
 O ITSM Agent é uma aplicação de triagem inteligente de incidentes de TI.
-A solução recebe chamados, utiliza um modelo de linguagem (LLM) para
-interpretar descrições em texto livre e extrair informações
-estruturadas, consulta dados operacionais e aplica regras
-determinísticas para classificar e direcionar os chamados.
+A arquitetura combina interpretação de texto, dados operacionais e
+regras determinísticas. A aplicação recebe chamados pela API, mantém
+catálogos versionados, classifica fatos estruturados e oferece uma rota
+local que propõe uma interpretação da descrição salva do chamado. A
+proposta não altera o chamado; a triagem determinística permanece uma
+operação explícita e separada.
 
-O projeto combina inteligência artificial com controles tradicionais de
-engenharia de software. O LLM não decide sozinho a prioridade, não
-altera diretamente o banco de dados e não possui liberdade para executar
-operações arbitrárias.
+Integração ITSM externa permanece no roadmap. A API local não
+requer autenticação e só fica disponível no servidor ligado a
+`127.0.0.1`; acesso por rede pública ou remota está fora do escopo.
 
-**Princípio central:** a IA interpreta; a aplicação valida, aplica as
-regras de negócio e executa as operações autorizadas.
+**Princípio central:** o LLM propõe fatos para revisão; a aplicação
+continua validando os dados e executando regras de negócio e operações
+autorizadas.
 
 ## 2. Problema
 
@@ -44,74 +45,85 @@ IA.
 - Registrar eventos relevantes para auditoria.
 - Testar comportamento sob falhas e entradas maliciosas.
 
-## 4. Escopo da primeira versão
+## 4. Escopo do projeto
 
-### Incluído
+### Fatia implementada
 
-1. API FastAPI para criação, consulta e atualização controlada de
-    chamados.
-2. PostgreSQL como persistência relacional.
-3. Dados simulados de serviços, ativos, equipes e conhecimento
-    operacional.
-4. Integração com um LLM por API externa.
-5. Extração estruturada validada com Pydantic.
-6. Orquestrador Python com fluxo controlado.
-7. Motor determinístico de prioridade e roteamento.
-8. Máquina de estados centralizada.
-9. Retry limitado, timeout, backoff e idempotência.
-10. Auditoria em tabela separada com política append-only para a
-    aplicação.
-11. Injeção configurável de falhas para testes.
-12. Execução local com Docker Compose.
+| Entrega | Status | Escopo entregue | Especificação | Tarefas | Verificação |
+| --- | --- | --- | --- | --- | --- |
+| API básica de chamados | Concluída e verificada | Criar e consultar chamados com persistência PostgreSQL e auditoria. | [Spec](.specs/features/ticket-api/spec.md) | [Tarefas](.specs/features/ticket-api/tasks.md) | [Verificação](.specs/features/ticket-api/verification.md) |
+| Triagem determinística | Concluída e verificada | Catálogos versionados, regras de prioridade e roteamento, controle de revisão, estados e auditoria transacional. | [Spec](.specs/features/ticket-triage/spec.md) | [Tarefas](.specs/features/ticket-triage/tasks.md) | [Verificação](.specs/features/ticket-triage/verification.md) |
+| API local de triagem determinística | Concluída e verificada | Avaliar chamados existentes por fatos estruturados na rota local. | [Spec](.specs/features/ticket-triage-api/spec.md) | [Tarefas](.specs/features/ticket-triage-api/tasks.md) | [Verificação](.specs/features/ticket-triage-api/verification.md) |
+| Interpretação de descrições em texto livre por LLM | Concluída e verificada | OpenRouter propõe fatos estruturados a partir da descrição salva, sem alterar o chamado. | [Spec](.specs/features/llm-ticket-interpretation/spec.md) | [Tarefas](.specs/features/llm-ticket-interpretation/tasks.md) | [Verificação](.specs/features/llm-ticket-interpretation/verification.md) |
+| Consultas à KEDB | Concluída e verificada | Base local de erros conhecidos com matching determinístico e orientações de contorno para o operador. | [Spec](.specs/features/kedb-lookup/spec.md) | [Tarefas](.specs/features/kedb-lookup/tasks.md) | [Verificação](.specs/features/kedb-lookup/verification.md) |
 
-### Fora do escopo inicial
+**Em andamento:** nenhuma entrega. A fase v0.1 está encerrada; a próxima evolução está descrita no [ROADMAP.md](ROADMAP.md).
 
-- Plataforma de microsserviços.
-- Kubernetes.
-- Kafka, RabbitMQ ou outro broker de mensagens.
-- Redis.
-- PGVector ou outro banco vetorial.
-- Agente com autonomia irrestrita ou planejamento aberto.
-- Execução automática de procedimentos de correção em infraestrutura.
-- Integração com uma ferramenta ITSM comercial real.
-- Interface gráfica completa para operadores.
-- Alta disponibilidade multi-região ou arquitetura de missão crítica.
+**Regra de atualização:** ao concluir cada entrega ou alterar seu status, atualize esta tabela e o backlog no `PROJECT.md` no mesmo commit da entrega.
+
+### Backlog planejado, sem prioridade
+
+| Frente futura | Status |
+| --- | --- |
+| Acesso remoto à API com autenticação e autorização | Planejada, sem prioridade |
+| Orquestrador e canal remoto de complementação de chamados | Planejada, sem prioridade |
+| Integração ITSM externa com retry, timeout e idempotência remota | Planejada, sem prioridade |
+| Interface gráfica completa para operadores | Planejada, sem prioridade |
+| Plataforma com microsserviços, Kubernetes, broker, Redis, PGVector ou alta disponibilidade multi-região | Planejada, sem prioridade |
+| Execução automática de procedimentos de correção em infraestrutura | Planejada, sem prioridade |
 
 Esses itens poderão ser reconsiderados somente quando houver requisito
-concreto que os justifique.
+concreto que os justifique. A ordem sugerida, a arquitetura e as
+instruções de cada evolução estão no [ROADMAP.md](ROADMAP.md).
 
 ## 5. Usuários e atores
 
 - **Solicitante:** registra o incidente e pode fornecer informações
     complementares.
-- **Agente de triagem:** componente lógico que coordena interpretação
-    e consultas.
+- **Agente de triagem:** componente lógico que futuramente poderá
+    coordenar interpretação e consultas.
 - **Analista de suporte:** recebe chamados classificados ou pendentes
     de análise manual.
 - **Equipe técnica:** grupo responsável pelo serviço ou componente
     afetado.
-- **Administrador:** mantém dados de referência e configurações do
-    ambiente.
+- **Administrador:** mantém configurações do ambiente; publicação de
+    catálogos ocorrerá por versões controladas, sem CRUD administrativo
+    nesta fatia.
 
-## 6. Fluxo funcional esperado
+## 6. Fluxo da fatia implementada
 
-1. A API recebe um chamado e valida o contrato de entrada.
-2. O chamado é persistido no estado `NOVO`.
-3. O orquestrador inicia a triagem e registra a transição para
-    `EM_TRIAGEM`.
-4. O LLM interpreta a descrição e retorna dados estruturados.
-5. A aplicação valida os dados extraídos e consulta CMDB/KEDB.
-6. Se faltarem informações essenciais, o chamado passa para
-    `PENDENTE_INFORMACAO`.
-7. Com dados suficientes, o motor de regras calcula impacto, urgência e
-    prioridade.
-8. A aplicação determina a equipe por mapeamento configurado.
-9. A integração atualiza o chamado usando chave de idempotência
-    estável.
-10. O resultado e as transições são registrados em auditoria.
-11. O chamado passa para `CLASSIFICADO` quando a operação for concluída.
+1. A API recebe um chamado, valida o contrato e persiste o estado `NOVO`.
+2. Um cliente local envia `POST /tickets/{ticket_id}/triage` com
+   `expected_revision` e `facts`, o snapshot completo. Os campos de fatos
+   omitidos substituem valores anteriores por `NULL`.
+3. A rota delega a avaliação ao serviço, que bloqueia o chamado, verifica
+   estado e revisão e carrega a versão ativa do catálogo.
+4. As regras validam referências e consistência do ativo, calculam a
+   prioridade pela matriz aprovada e obtêm a equipe pelo mapeamento do
+   serviço.
+5. O serviço grava snapshot, resultado, estado e auditoria na mesma
+   transação.
+6. Dados completos deixam o chamado em `EM_TRIAGEM`. Fatos ausentes ou
+   conflitantes deixam-no em `PENDENTE_INFORMACAO`, sem prioridade ou
+   equipe.
+7. Uma repetição pendente idêntica com o mesmo catálogo não duplica
+   efeitos; com uma nova versão ativa e a revisão atual, reavalia o
+   snapshot. Uma repetição idêntica em `EM_TRIAGEM` retorna o resultado
+   e a versão persistidos, mesmo após mudança do catálogo ativo.
+   Revisões concorrentes desatualizadas geram conflito explícito.
+
+Em uma operação separada, `POST /tickets/{ticket_id}/interpretation`
+pede ao LLM uma proposta de fatos a partir da descrição salva e consulta a
+KEDB local. A proposta não altera o chamado: uma pessoa ou sistema revisa
+os fatos e só então chama a triagem. A fase v0.1 não envia atualizações a
+um sistema ITSM externo; isso está no [ROADMAP.md](ROADMAP.md).
 
 ## 7. Requisitos funcionais
+
+Os requisitos descrevem o produto-alvo. Na fase v0.1 estão atendidos
+RF-01, RF-02, RF-03, RF-05 (correspondência exata), RF-07, RF-08, RF-09
+(para os estados usados) e RF-11. RF-04, RF-06, RF-10 e RF-12 dependem
+das próximas fases do [ROADMAP.md](ROADMAP.md).
 
   -----------------------------------------------------------------------
   ID                                  Requisito
@@ -135,11 +147,11 @@ concreto que os justifique.
                                       quando dados essenciais estiverem
                                       ausentes.
 
-  RF-07                               Calcular prioridade por matriz
-                                      configurável de impacto e urgência.
+  RF-07                               Calcular prioridade pela matriz
+                                      aprovada de impacto e urgência.
 
   RF-08                               Determinar equipe por mapeamento
-                                      controlado de serviço para equipe.
+                                      versionado de serviço para equipe.
 
   RF-09                               Validar transições da máquina de
                                       estados.
@@ -178,48 +190,48 @@ A prioridade será calculada pela aplicação a partir de impacto e
 urgência. A criticidade e as dependências cadastradas no CMDB fornecem
 contexto, mas não substituem esses critérios.
 
-Matriz inicial ilustrativa:
+A matriz aprovada para esta fatia é:
 
-  Impacto  Urgência     Alta   Média   Baixa
-  ------------------- ------ ------- -------
-  Alto                    P1      P2      P2
-  Médio                   P2      P3      P3
-  Baixo                   P3      P4      P4
+| Impacto | Alta | Média | Baixa |
+| --- | --- | --- | --- |
+| Alto | P1 | P2 | P2 |
+| Médio | P2 | P3 | P3 |
+| Baixo | P3 | P4 | P4 |
 
-A matriz deverá ser validada como regra de negócio antes de ser
-considerada definitiva. A origem e a validação dos valores de impacto e
-urgência também deverão ser definidas.
+O serviço valida impacto e urgência por valores fechados. Na v0.1, o
+LLM apenas sugere impacto e urgência a partir do texto; quem chama a
+triagem confirma os valores. Critérios objetivos (criticidade do serviço,
+número de afetados) estão planejados no [ROADMAP.md](ROADMAP.md).
 
 ### 9.2 Roteamento
 
-O roteamento será determinado por uma configuração controlada que
-relaciona `service_id` a `target_team`. Valores sugeridos pelo LLM não
-serão aceitos como destino final sem validação.
+O roteamento usa o mapeamento versionado `service_id` para `target_team`
+do catálogo ativo. A equipe não é escolhida pelo chamador.
 
 ### 9.3 Dados insuficientes
 
-Quando não houver evidência suficiente para determinar serviço, impacto
-ou urgência, o sistema não deverá inventar dados. O chamado deverá
-passar para `PENDENTE_INFORMACAO` ou para revisão humana, conforme a
-regra definida.
+Quando faltarem fatos obrigatórios, quando o serviço não tiver equipe
+mapeada ou quando o ativo não corresponder ao serviço, o sistema persiste
+os fatos válidos e deixa o chamado `PENDENTE_INFORMACAO`, sem prioridade
+ou equipe. Referências desconhecidas são rejeitadas sem alterar o
+chamado.
 
 ## 10. Critérios de aceite
 
-A primeira versão será considerada funcional quando demonstrar:
+A fatia determinística é funcional quando demonstra:
 
 - Criação e consulta de chamados.
-- Extração estruturada pelo LLM e validação da resposta.
-- Consulta ao CMDB e à KEDB.
-- Cálculo de prioridade sem decisão autônoma do LLM.
-- Roteamento validado pela aplicação.
-- Transições válidas e rejeição de transições inválidas.
-- Reentrada de chamado pendente após informação complementar.
-- Reprocessamento controlado de erro de integração.
-- Repetição da mesma operação com a mesma chave sem duplicação.
-- Auditoria dos eventos relevantes.
-- Testes para timeout, HTTP 500, resposta perdida após commit,
-    concorrência e prompt injection.
-- Execução local por Docker Compose.
+- Catálogo versionado com relações válidas entre serviços, ativos e
+  equipes.
+- Matriz de prioridade aprovada e roteamento pelo catálogo.
+- Persistência completa de avaliações, estados pendentes e reavaliações.
+- Retry idempotente, conflito de revisão e auditoria transacional.
+- Avaliação de chamados existentes pela API local restrita a
+  `127.0.0.1`.
+- Proposta de fatos por LLM e consulta consultiva à KEDB, sem alterar o
+  chamado.
+- Execução local por Docker Compose, migrações controladas
+  (`python -m app.migrate`) e testes automatizados.
 
 ## 11. Premissas e decisões pendentes
 
@@ -228,10 +240,8 @@ implementação:
 
 - Provedor, modelo e política de uso do LLM.
 - Critérios objetivos para classificar impacto e urgência.
-- Conteúdo e regras definitivas da matriz de prioridade.
 - Contrato da API simulada e formato dos erros.
-- Estratégia de autenticação entre componentes, caso sejam expostos
-    além do ambiente local.
+- Autenticação e autorização antes de qualquer acesso remoto à API.
 - Serviço de gerenciamento de segredos para o ambiente de produção.
 - Política de retenção dos eventos de auditoria.
 - Critérios de revisão humana e autorização de reprocessamento.

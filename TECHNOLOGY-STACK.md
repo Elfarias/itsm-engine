@@ -1,7 +1,7 @@
 # TECHNOLOGY-STACK.md — ITSM Agent
 
 Versão: 1.0\
-Status: Stack proposto para a primeira versão
+Status: Stack proposto; a seção 2.1 registra o que a fase v0.1 usa de fato
 
 ## 1. Diretriz
 
@@ -24,6 +24,23 @@ A seleção prioriza tecnologias maduras e conhecidas. Não serão adicionadas f
 | Testes         | pytest              | Testes unitários e de integração               |
 
 As versões específicas deverão ser fixadas no arquivo de dependências após validação de compatibilidade e segurança. Este documento não estabelece números de versão ainda não testados.
+
+### 2.1. Stack efetivo da fase v0.1
+
+| Item | Escolha | Onde está |
+| --- | --- | --- |
+| Python | 3.12+ | `pyproject.toml` (`requires-python`) |
+| API | FastAPI + Uvicorn | `pyproject.toml` (faixas de versão testadas) |
+| Acesso a dados | psycopg 3 com SQL explícito, sem ORM | `app/*/repository.py` |
+| Migrações | Script próprio com tabela `schema_migrations` | `app/migrate.py` |
+| PostgreSQL | 17 (imagem `postgres:17-alpine`) | `compose.yaml` |
+| LLM | OpenRouter via HTTP direto (biblioteca padrão), JSON Schema estrito | `app/triage/openrouter_client.py` |
+| Configuração | Variáveis de ambiente + `python-dotenv`, validação na inicialização | `app/config.py` |
+| Testes | pytest + httpx (TestClient); integração com PostgreSQL real descartável | `tests/` |
+
+Ainda **não usados** (previstos em fases do [ROADMAP.md](ROADMAP.md)):
+Tenacity (retry da integração externa), Pydantic Settings, container da
+própria aplicação e logs estruturados.
 
 ## 3. Justificativa por tecnologia
 
@@ -147,10 +164,11 @@ Uma tecnologia nova somente poderá ser adicionada quando:
 
 ## 10. Decisões ainda pendentes
 
-- Versão suportada do Python.
-- Versão e imagem do PostgreSQL.
-- Driver e estratégia de acesso ao banco.
-- Ferramenta de migração de schema.
-- Provedor e modelo LLM.
+Já decididas na v0.1 (seção 2.1): versão do Python, imagem do
+PostgreSQL, driver e acesso a dados, ferramenta de migração e provedor de
+LLM. O modelo LLM é escolhido por quem instala (`OPENROUTER_MODEL`).
+
+Pendentes:
+
 - Plataforma de nuvem de destino.
 - Estratégia de autenticação e gerenciamento de segredos em produção.

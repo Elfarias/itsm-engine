@@ -102,11 +102,11 @@ Solicitantes precisam registrar incidentes e consultar o chamado resultante. O p
 | TKT-05 | P1: Registrar chamado | Tasks | In Tasks |
 | TKT-06 | P1: Registrar chamado | Tasks | In Tasks |
 | TKT-07 | P1: Registrar chamado | Tasks | In Tasks |
-| TKT-08 | P1: Registrar chamado | Tasks | In Tasks |
+| TKT-08 | P1: Registrar chamado | Tasks | Verified |
 | TKT-09 | P1: Consultar chamado | Tasks | In Tasks |
 | TKT-10 | P1: Consultar chamado | Tasks | In Tasks |
 | TKT-11 | P1: Consultar chamado | Tasks | In Tasks |
-| TKT-12 | P1: Registrar chamado | Tasks | In Tasks |
+| TKT-12 | P1: Registrar chamado | Tasks | Verified |
 | TKT-13 | P1: Consultar chamado | Tasks | In Tasks |
 
 **ID format:** `TKT-NN`
@@ -119,7 +119,7 @@ Solicitantes precisam registrar incidentes e consultar o chamado resultante. O p
 
 - [PROJECT.md](../../../PROJECT.md) - escopo, atores, requisitos funcionais e estados do chamado.
 - [ARCHITECTURE.md](../../../ARCHITECTURE.md) - contrato de persistência, estado inicial e auditoria.
-- [MPLEMENTATION-PLAN.md](../../../MPLEMENTATION-PLAN.md) - sequência do MVP e primeiro marco técnico.
+- [IMPLEMENTATION-PLAN.md](../../../IMPLEMENTATION-PLAN.md) - sequência do MVP e primeiro marco técnico.
 - [TECHNOLOGY-STACK.md](../../../TECHNOLOGY-STACK.md) - FastAPI, Pydantic, PostgreSQL e pytest.
 - Decisões do usuário nesta conversa - escopo da funcionalidade, usuário, consulta por identificador, campos obrigatórios, uso local sem autenticação, ausência de idempotência, limite da descrição e auditoria de criação.
 

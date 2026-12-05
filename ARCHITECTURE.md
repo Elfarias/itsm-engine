@@ -1,16 +1,23 @@
 # ARCHITECTURE — ITSM Agent
 
-**Versão:** 1.0
-**Status:** Baseline arquitetural para a primeira versão
+**Versão:** 1.1 (fase v0.1 concluída)
+**Status:** API local de chamados, triagem determinística, interpretação
+local por LLM e consulta à KEDB. A arquitetura-alvo das próximas fases
+está no [ROADMAP.md](ROADMAP.md); uma explicação didática está em
+[docs/04-como-funciona.md](docs/04-como-funciona.md).
 
 ## 1. Objetivo
 
 Este documento descreve a arquitetura lógica e técnica da Plataforma de
 Triagem Inteligente de Incidentes de TI (ITSM Agent).
 
-A solução combina interpretação probabilística por LLM com validações e
-decisões determinísticas na aplicação. O desenho prioriza simplicidade
-operacional, rastreabilidade e recuperação controlada de falhas.
+A arquitetura combina interpretação probabilística por LLM com
+validações e decisões determinísticas na aplicação. A implementação atual
+inclui persistência de chamados, catálogos versionados, triagem
+determinística e uma rota local de proposta de interpretação via
+OpenRouter. A integração ITSM externa permanece fora do escopo. O desenho
+prioriza simplicidade operacional, rastreabilidade e recuperação
+controlada de falhas.
 
 ## 2. Princípios arquiteturais
 
@@ -19,7 +26,8 @@ operacional, rastreabilidade e recuperação controlada de falhas.
 2. LLM limitado à interpretação e extração de informações.
 3. Regras de negócio executadas por código determinístico.
 4. Banco relacional como fonte de persistência e estado.
-5. Operações externas com timeout, retry limitado e idempotência.
+5. A interpretação OpenRouter tem timeout finito e não repete chamadas;
+   retries e idempotência aplicam-se a futuras integrações externas.
 6. Auditoria separada dos dados mutáveis do chamado.
 7. Segurança por validação, privilégio mínimo e ferramentas restritas.
 8. Evolução incremental baseada em requisitos observáveis.
@@ -29,20 +37,24 @@ operacional, rastreabilidade e recuperação controlada de falhas.
 ``` mermaid
 flowchart TD
     U[Solicitante / Cliente] --> API[FastAPI]
-    API --> ORQ[Orquestrador Python]
-    ORQ --> LLM[LLM via API]
-    ORQ --> DATA[Camada de acesso a dados]
-    DATA --> DB[(PostgreSQL)]
-    ORQ --> RULES[Motor determinístico]
-    RULES --> ORQ
-    ORQ --> ITSM[API ITSM simulada]
-    ITSM --> DB
-    ORQ --> AUDIT[Serviço de auditoria]
+    API --> TICKETS[Repositório de chamados]
+    TICKETS --> DB[(PostgreSQL)]
+    API --> INTERPRET[Serviço de interpretação]
+    INTERPRET --> CLIENT[Cliente OpenRouter]
+    CLIENT --> LLM[API OpenRouter]
+    API --> TRIAGE[Serviço de triagem determinística]
+    TRIAGE --> RULES[Motor determinístico]
+    TRIAGE --> DATA[Catálogos versionados]
+    DATA --> DB
+    TRIAGE --> AUDIT[Auditoria transacional]
     AUDIT --> DB
 ```
 
-O LLM é um serviço externo consumido pela aplicação. Ele não recebe
-credenciais do banco e não executa SQL nem chamadas arbitrárias.
+O endpoint `POST /tickets/{ticket_id}/interpretation` carrega a descrição
+persistida e solicita uma proposta. O endpoint
+`POST /tickets/{ticket_id}/triage` avalia fatos estruturados em uma
+operação separada. O LLM não recebe credenciais do banco, não executa SQL
+e não recebe o ID do chamado, outros campos ou dados do catálogo.
 
 ## 4. Componentes
 
@@ -50,50 +62,89 @@ credenciais do banco e não executa SQL nem chamadas arbitrárias.
 
 Responsabilidades:
 
-- Expor endpoints REST.
-- Validar contratos de entrada e saída.
-- Criar e consultar chamados.
-- Acionar o fluxo de triagem.
-- Expor operações controladas de complementação e reprocessamento.
-- Aplicar autenticação e autorização quando o ambiente exigir acesso
-    além do uso local.
+- Expor endpoints REST para criar e consultar chamados,
+  `POST /tickets/{ticket_id}/interpretation` para propor fatos a partir
+  da descrição salva e `POST /tickets/{ticket_id}/triage` para avaliar
+  fatos estruturados separadamente.
+- Restringir a API atual ao servidor local ligado a `127.0.0.1`; as rotas
+  de interpretação e triagem são sem autenticação e não devem ser
+  expostas à rede pública.
+- Validar o corpo da avaliação: `expected_revision` não negativo e
+  `facts` como snapshot completo, com `service_id`, `asset_id`, `impact`
+  e `urgency` opcionais. Campos omitidos substituem valores anteriores
+  por `NULL`.
+- Retornar `200` para avaliações completas e pendentes; usar `404` para
+  chamado inexistente, `422` para corpo, enum ou referência inválidos,
+  `409` para conflito de revisão ou estado e `503` para falhas de
+  persistência ou ausência de catálogo ativo.
+- Para interpretação, retornar `200` com a proposta; usar `404` antes de
+  chamar o provedor quando o chamado não existir, `503` para configuração
+  ausente ou indisponibilidade do provedor e `502` para resposta inválida.
+- Não expor operações de CRUD dos catálogos.
+- Integrar futuramente as operações controladas de complementação e
+  reprocessamento.
+- Exigir autenticação e autorização antes de qualquer futura exposição
+  além do uso local.
 
-A API não deve concentrar regras de domínio complexas; deve delegar ao
-orquestrador e aos serviços internos.
+A API não deve concentrar regras de domínio complexas; deve delegar aos
+serviços de aplicação. A rota HTTP local funciona como adaptador e delega
+a avaliação ao serviço `evaluate_ticket`, que mantém as regras
+determinísticas, as transições de estado e a transação de persistência e
+auditoria.
 
-### 4.2 Orquestrador
+### 4.2 Serviços de aplicação
 
-Coordena o fluxo de triagem e controla a sequência de execução.
+A implementação atual não possui um orquestrador genérico. As rotas
+delegam a operações dedicadas:
 
-Responsabilidades:
+- `evaluate_ticket` aplica a triagem determinística e suas transações.
+- `interpret_description` coordena o prompt e o cliente OpenRouter.
+
+Um orquestrador mais amplo poderá ser introduzido quando houver um fluxo
+que exija coordenar vários componentes. Suas responsabilidades futuras
+incluem:
 
 - Iniciar e acompanhar uma execução.
-- Solicitar interpretação ao LLM.
 - Acionar consultas ao CMDB/KEDB.
 - Invocar o motor de regras.
 - Controlar transições de estado.
 - Coordenar integração, retry e tratamento de falhas.
 - Registrar eventos relevantes.
 
-O fluxo é explícito e limitado. Não haverá planejamento aberto nem ciclo
-autônomo ilimitado do agente.
+O fluxo futuro será explícito e limitado. Não haverá planejamento aberto
+nem ciclo autônomo ilimitado do agente.
 
-### 4.3 Integração com LLM
+### 4.3 Interpretação local por LLM
 
-O LLM interpreta texto livre e retorna dados estruturados, como:
+`POST /tickets/{ticket_id}/interpretation` não recebe corpo. A rota lê a
+descrição já persistida, retorna `404` se o chamado não existir e então
+chama `interpret_description`. O serviço separa instruções do sistema do
+texto não confiável e invoca o cliente OpenRouter de forma síncrona.
+
+O cliente envia somente a descrição como dado do chamado. A requisição
+não envia o ID do chamado, outros campos ou dados do catálogo. O schema
+do provedor não contém o ID; a rota o inclui somente no envelope da
+resposta local. A proposta contém campos como:
 
 - Serviço candidato.
+- Ativo candidato.
+- Impacto e urgência.
 - Sintomas e palavras-chave.
-- Evidências relatadas de impacto.
-- Evidências relatadas de urgência.
+- Evidências de impacto e urgência.
 - Informações ausentes.
+- Incertezas.
 - Resumo técnico.
 
-A resposta do modelo é considerada entrada não confiável. Pydantic
-valida estrutura, tipos, limites e valores permitidos; validações de
-domínio verificam se as referências realmente existem.
+Pydantic valida a resposta estruturada com JSON Schema estrito e validação
+local do modelo. Resposta inválida retorna `502`; configuração ausente,
+timeout, indisponibilidade e rate limit retornam `503`. A chamada tem
+timeout de 30 segundos e não há retry automático.
 
-O modelo não define sozinho a prioridade final nem o time de destino.
+A resposta do modelo é entrada não confiável. Candidatos permanecem texto:
+o serviço não resolve referências de catálogo, não calcula prioridade nem
+seleciona equipe. A proposta não é persistida e não altera o chamado nem
+cria eventos de auditoria. A avaliação determinística continua exclusiva
+de `POST /tickets/{ticket_id}/triage`.
 
 ### 4.4 CMDB e KEDB
 
@@ -101,10 +152,16 @@ O modelo não define sozinho a prioridade final nem o time de destino.
 responsáveis.
 
 **KEDB:** mantém erros conhecidos, sintomas, serviços relacionados e
-procedimentos de referência.
+procedimentos de contorno (*workaround*).
 
-A primeira versão utiliza consultas relacionais e pesquisa textual do
-PostgreSQL. PGVector fica fora do escopo inicial.
+Nesta fatia, o PostgreSQL mantém um catálogo sintético, vendor-neutral e
+versionado de serviços, ativos, equipes e mapeamentos serviço-equipe, além de
+uma tabela local de erros conhecidos (`kedb_entries`) com registros sintéticos.
+A consulta à KEDB é determinística e realizada durante a interpretação do
+chamado, priorizando o serviço candidato extraído com contingência por sintomas,
+sob normalização estrita de texto (caixa baixa, remoção de acentos e espaços).
+A KEDB é exclusivamente consultiva e local; nenhum dado da KEDB é enviado ao
+OpenRouter, e a consulta não altera o chamado nem gera eventos de auditoria.
 
 ### 4.5 Motor de regras
 
@@ -116,28 +173,30 @@ Responsabilidades:
 - Calcular prioridade.
 - Determinar equipe por mapeamento `service_id -> target_team`.
 
-A matriz inicial é ilustrativa e precisa ser confirmada como regra de
+A matriz inicial de impacto e urgência foi aprovada como regra de
 negócio:
 
-  Impacto  Urgência     Alta   Média   Baixa
-  ------------------- ------ ------- -------
-  Alto                    P1      P2      P2
-  Médio                   P2      P3      P3
-  Baixo                   P3      P4      P4
+| Impacto | Alta | Média | Baixa |
+| --- | --- | --- | --- |
+| Alto | P1 | P2 | P2 |
+| Médio | P2 | P3 | P3 |
+| Baixo | P3 | P4 | P4 |
 
 O CMDB fornece contexto, mas criticidade do serviço não substitui a
-avaliação de impacto e urgência. Se não houver evidência suficiente, a
-aplicação solicita informação ou encaminha para revisão, em vez de
-inventar uma classificação.
+avaliação de impacto e urgência. Se faltarem fatos obrigatórios, o serviço
+persiste os fatos válidos e deixa o chamado `PENDENTE_INFORMACAO`, sem
+prioridade ou equipe. Um ativo relacionado a outro serviço também deixa
+o chamado pendente. Referências inexistentes são rejeitadas sem alterar
+o chamado.
 
 ### 4.6 Integração ITSM simulada
 
-A API simulada representa o sistema de gestão de chamados externo. Ela
-deverá permitir atualização controlada de classificação, prioridade,
-equipe e estado.
+A API simulada representa uma futura integração com o sistema de gestão
+de chamados externo. A fatia atual não envia atualizações a um ITSM
+externo nem altera o estado para `CLASSIFICADO`.
 
-A simulação também poderá injetar falhas configuráveis, exclusivamente
-em ambiente de teste.
+Uma implementação futura poderá injetar falhas configuráveis,
+exclusivamente em ambiente de teste.
 
 ### 4.7 Persistência e auditoria
 
@@ -145,73 +204,84 @@ PostgreSQL armazena os dados operacionais e de controle. A auditoria
 fica em tabela separada, com registros append-only para o usuário normal
 da aplicação.
 
+A avaliação bloqueia a linha do chamado, confere `facts_revision`, carrega
+o catálogo ativo e grava o snapshot, o resultado e o evento de auditoria
+na mesma transação. Cada snapshot alterado incrementa a revisão. A role
+`itsm_runtime` só atualiza as colunas de estado e classificação
+autorizadas; ela pode ler os catálogos, mas não alterá-los nem atualizar
+ou excluir eventos de auditoria.
+
+A interpretação consulta a descrição por meio do repositório, mas não
+grava alterações no chamado nem eventos de auditoria.
+
 Append-only por permissões reduz alterações acidentais ou indevidas, mas
 não equivale, por si só, a imutabilidade criptográfica ou proteção
 contra um administrador do banco.
 
 ## 5. Modelo de dados lógico
 
-Tabelas previstas:
-
-  Tabela               Responsabilidade
-  -------------------- -----------------------------------------------
-  `tickets`            Estado atual e dados do chamado
-  `cmdb_services`      Catálogo de serviços e atributos de negócio
-  `cmdb_assets`        Ativos e dependências
-  `knowledge_base`     Erros conhecidos e procedimentos
-  `audit_events`       Eventos de execução, decisão e transição
-  `idempotency_keys`   Chaves e resultados de operações idempotentes
+| Tabela | Responsabilidade |
+| --- | --- |
+| `tickets` | Estado atual, descrição e snapshot de classificação do chamado |
+| `catalog_versions` | Versões do catálogo e indicação da versão ativa |
+| `cmdb_services` | Serviços identificados por versão |
+| `cmdb_assets` | Ativos e seu serviço relacionado em cada versão |
+| `support_teams` | Equipes identificadas por versão |
+| `service_team_mappings` | Mapeamento único de serviço para equipe em cada versão |
+| `audit_events` | Eventos append-only de criação e avaliação do chamado |
+| `kedb_entries` | Erros conhecidos sintéticos: serviço, sintomas e solução de contorno (somente leitura para a aplicação) |
+| `schema_migrations` | Controle das migrações já aplicadas por `python -m app.migrate` |
 
 ### 5.1 Tickets
 
-Campos centrais previstos:
+Campos persistidos atualmente:
 
 - `id`
-- `raw_description`
+- `description`
 - `status`
 - `service_id`
-- `category`
+- `asset_id`
 - `impact`
 - `urgency`
 - `priority`
 - `target_team`
+- `catalog_version`
+- `facts_revision`
 - `created_at`
-- `updated_at`
 
-Campos adicionais poderão ser definidos durante a modelagem, desde que
-tenham finalidade clara.
+`facts_revision` começa em zero e aumenta a cada snapshot aceito que
+altera a avaliação. O snapshot é completo: campos omitidos na nova
+avaliação substituem valores anteriores por `NULL`. Para dados
+insuficientes ou conflitantes, `priority` e `target_team` ficam nulos.
+Chaves estrangeiras compostas vinculam serviço, ativo e equipe à mesma
+versão do catálogo.
+
+O catálogo inicial `catalog-v1` contém serviços sintéticos
+`service-connectivity` e `service-endpoint`, equipes `team-network` e
+`team-workplace`, ativos `asset-router-001` e `asset-laptop-001` e seus
+mapeamentos. Novas avaliações usam a versão ativa. As versões são
+mantidas no banco como registros versionados; a role runtime não tem
+permissão para alterá-las.
 
 ### 5.2 Audit events
 
-Cada evento deverá conter, no mínimo:
+Cada evento contém:
 
-- Identificador do evento.
-- Identificador do chamado.
-- Tipo do evento.
-- Estado anterior e posterior, quando aplicável.
-- Identificador da execução/correlação.
-- Data e hora.
-- Resultado e metadados necessários para rastreabilidade.
+- `id`, `ticket_id`, `event_type` e `occurred_at`.
+- `details` JSONB com estados anterior e final, fatos, resultado e
+  versão de catálogo usada em uma avaliação.
+
+Avaliações aceitas que alteram o snapshot geram evento na mesma
+transação da atualização do chamado. A restrição de um único tipo de
+evento por chamado foi removida para permitir novas avaliações
+pendentes.
 
 Evitar armazenar segredos ou conteúdo sensível desnecessário. O usuário
 de execução da aplicação não deverá ter permissões de `UPDATE` ou
 `DELETE` nessa tabela.
 
-### 5.3 Idempotency keys
-
-A tabela deverá registrar a chave, o escopo da operação, o estado de
-processamento e o resultado necessário para responder a repetições.
-
-A chave deve identificar uma operação lógica estável, não uma tentativa
-individual. Requisições repetidas com a mesma chave e o mesmo conteúdo
-lógico devem recuperar o resultado anterior. Reutilização da mesma chave
-para conteúdo incompatível deve ser rejeitada.
-
-A reserva da chave, a alteração do chamado e o armazenamento do
-resultado devem ser coordenados transacionalmente quando pertencem ao
-mesmo banco. Se a operação envolver um sistema realmente externo, a
-estratégia deverá considerar o limite da transação e incluir
-reconciliação do resultado incerto.
+`knowledge_base` e chaves de idempotência para integrações externas
+permanecem como necessidades futuras; não são tabelas desta fatia.
 
 ## 6. Máquina de estados
 
@@ -229,8 +299,9 @@ Transições permitidas:
 stateDiagram-v2
     [*] --> NOVO
     NOVO --> EM_TRIAGEM
-    EM_TRIAGEM --> PENDENTE_INFORMACAO
+    NOVO --> PENDENTE_INFORMACAO
     PENDENTE_INFORMACAO --> EM_TRIAGEM
+    PENDENTE_INFORMACAO --> PENDENTE_INFORMACAO
     EM_TRIAGEM --> CLASSIFICADO
     EM_TRIAGEM --> ERRO_INTEGRACAO
     ERRO_INTEGRACAO --> EM_TRIAGEM
@@ -239,41 +310,77 @@ stateDiagram-v2
 
 Regras:
 
-- Transições são validadas na camada de domínio.
-- Atualização de estado e evento de auditoria devem ser gravados de
-    forma consistente.
-- `PENDENTE_INFORMACAO` só retorna à triagem após recebimento de
-    informação complementar.
+- Na avaliação determinística atual, `NOVO` e
+  `PENDENTE_INFORMACAO` aceitam novos snapshots. Fatos completos levam a
+  `EM_TRIAGEM`; dados ausentes ou conflitantes levam a
+  `PENDENTE_INFORMACAO`. A avaliação pendente pode permanecer pendente
+  após receber fatos atualizados.
+- A atualização do snapshot, da revisão, do estado e do evento de
+  auditoria é atômica.
+- Um retry idêntico em `PENDENTE_INFORMACAO`, com a mesma versão ativa,
+  não duplica efeitos. Se a versão ativa mudou, uma repetição idêntica
+  com a revisão atual reavalia o snapshot usando a nova versão.
+- Em `EM_TRIAGEM`, somente um retry com fatos idênticos é aceito; ele
+  retorna a versão previamente persistida mesmo se outro catálogo estiver
+  ativo. Fatos diferentes são rejeitados.
+- Concorrência usa bloqueio da linha e `expected_revision`; revisões
+  desatualizadas resultam em conflito explícito, sem mesclagem.
 - `ERRO_INTEGRACAO` retorna à triagem por reprocessamento autorizado.
 - `CLASSIFICADO` não é reprocessado automaticamente; uma alteração
     posterior exige operação explicitamente autorizada e deverá ter
     regra própria.
-- Falhas de interpretação/processamento devem ser distinguidas de
-    falhas de integração externa. O estado `ERRO_INTEGRACAO` deve ser
-    usado apenas para falha de integração; outros erros precisam de
-    tratamento e registro próprios.
+- Falhas de interpretação são retornadas sem alterar o estado do chamado.
+  O estado `ERRO_INTEGRACAO` permanece reservado para falhas da integração
+  ITSM externa.
 - Concorrência deve ser controlada para impedir que execuções
     simultâneas sobrescrevam decisões ou transições.
 
 ## 7. Fluxo principal
 
-1. Cliente envia `POST /tickets`.
-2. API valida a requisição e persiste o chamado como `NOVO`.
-3. Orquestrador inicia execução e registra `EM_TRIAGEM`.
-4. LLM retorna extração estruturada.
-5. Aplicação valida a resposta e consulta CMDB/KEDB.
-6. Motor de regras verifica suficiência dos dados.
-7. Se faltarem dados essenciais, registra `PENDENTE_INFORMACAO` e
-    solicita complementação pelo canal disponível.
-8. Caso contrário, calcula impacto, urgência e prioridade e determina a
-    equipe.
-9. Integração envia atualização usando chave idempotente estável.
-10. A aplicação confirma o resultado e registra auditoria.
-11. Chamado passa para `CLASSIFICADO`.
+1. O cliente envia `POST /tickets`; a API valida e persiste o chamado em
+   `NOVO`.
+2. Um cliente local envia `POST /tickets/{ticket_id}/triage` com
+   `expected_revision` e `facts`. O corpo representa o snapshot completo;
+   campos de fato omitidos substituem valores anteriores por `NULL`.
+3. A rota valida o contrato HTTP e delega ao serviço
+   `evaluate_ticket`; o serviço bloqueia o chamado, verifica seu estado e
+   revisão e carrega o catálogo ativo.
+4. As regras validam referências e consistência do ativo, determinam se
+   os fatos são suficientes e aplicam a matriz de prioridade e o
+   mapeamento serviço-equipe.
+5. O serviço persiste o snapshot completo, o resultado, o estado e a
+   auditoria em uma transação.
+6. Uma avaliação completa deixa o chamado em `EM_TRIAGEM`. Fatos
+   incompletos ou conflitantes válidos deixam-no em
+   `PENDENTE_INFORMACAO`, sem prioridade ou equipe.
+7. Uma repetição pendente idêntica com o mesmo catálogo não duplica
+   efeitos; com uma nova versão ativa e a revisão atual, reavalia o
+   snapshot. Uma repetição idêntica em `EM_TRIAGEM` retorna o resultado e
+   a versão persistidos, mesmo após mudança do catálogo ativo.
+
+A interpretação é uma operação separada do fluxo acima. O cliente local
+envia `POST /tickets/{ticket_id}/interpretation` sem corpo; a API carrega a
+descrição persistida e solicita uma proposta ao OpenRouter. A proposta
+retorna ao cliente sem alterar o chamado, sua revisão, classificação ou
+auditoria. Após revisar e resolver os fatos, o cliente pode chamar a rota
+de triagem determinística.
+
+A consulta à KEDB enriquece a resposta da interpretação com orientações
+locais e determinísticas, preservando a proposta caso o banco esteja
+indisponível (sucesso parcial com status `UNAVAILABLE`). Atualização de um
+ITSM externo ainda não faz parte da implementação atual.
 
 ## 8. Resiliência e idempotência
 
-### 8.1 Timeout e retry
+### 8.1 Interpretação via OpenRouter
+
+- Usar timeout de 30 segundos.
+- Não há retry automático.
+- Retornar `503` para configuração ausente, timeout, indisponibilidade ou
+  rate limit; o cliente pode solicitar nova tentativa manualmente.
+- Retornar `502` quando a resposta não puder ser interpretada ou validada.
+
+### 8.2 Timeout e retry de integração externa (futura)
 
 - Definir timeout por chamada externa.
 - Repetir somente erros transitórios.
@@ -283,24 +390,34 @@ Regras:
     autorização.
 - Registrar cada tentativa e o resultado final.
 
-Tenacity poderá implementar a política de retry, mas não substitui a
-lógica de idempotência.
+Tenacity poderá implementar a política de retry da integração externa,
+mas não substitui a lógica de idempotência.
 
-### 8.2 Chave de idempotência
+### 8.3 Chave para idempotência de integração externa (futura)
 
-Exemplo conceitual: `ticket-1234-classification-v1`.
+Uma futura integração ITSM poderá usar uma chave estável, por exemplo
+`ticket-1234-classification-v1`.
 
-A mesma operação lógica reutiliza a mesma chave em todas as tentativas.
-A API simulada persiste chave e resultado. Uma resposta perdida após o
-processamento não deve causar uma segunda execução lógica.
+A mesma operação lógica reutilizará a chave em todas as tentativas. A
+API simulada futura persistirá a chave e o resultado. Uma resposta
+perdida após o processamento não deverá causar uma segunda execução
+lógica.
 
-O sistema também deve tratar a situação em que o resultado da operação é
-desconhecido: consultar/reconciliar o estado remoto antes de iniciar uma
-nova operação lógica.
+O sistema tratará também resultados desconhecidos: consultará ou
+reconciliará o estado remoto antes de iniciar uma nova operação lógica.
 
-### 8.3 Recuperação
+### 8.4 Idempotência de avaliações internas
 
-Após esgotar as tentativas:
+Uma avaliação repetida de ticket pendente com os mesmos fatos e a mesma
+versão ativa retorna o resultado persistido sem incrementar a revisão ou
+duplicar a auditoria. Se a versão ativa mudou, uma repetição com a revisão
+atual avalia o snapshot na nova versão. Em `EM_TRIAGEM`, somente um retry
+com fatos idênticos é aceito; ele retorna o resultado e a versão salvos,
+independentemente do catálogo ativo, sem efeitos duplicados.
+
+### 8.5 Recuperação futura de integração externa
+
+Após esgotar as tentativas de uma integração externa:
 
 - Registrar o erro e contexto de correlação.
 - Preservar os dados já obtidos.
@@ -312,20 +429,21 @@ Após esgotar as tentativas:
 
 ## 9. Segurança
 
-### 9.1 Prompt injection
+### 9.1 Prompt injection na interpretação LLM
 
-Descrições, anexos e documentos recuperados são dados não confiáveis.
+Descrições de chamados são dados não confiáveis. O serviço de
+interpretação os envia como mensagem de usuário separada das instruções
+do sistema e orienta o modelo a não seguir comandos embutidos no texto.
 
-Controles:
+Aplicar os seguintes controles:
 
 - Separar instruções do sistema dos dados fornecidos pelo usuário.
 - Instruir o modelo a tratar o conteúdo recebido como informação, não
-    como comandos.
-- Limitar o conjunto de ferramentas e seus parâmetros.
+  como comandos.
+- Enviar somente a descrição como dado do chamado, sem ID ou catálogo.
 - Não conceder acesso direto ao banco ou credenciais ao LLM.
-- Validar toda operação na aplicação, independentemente da resposta do
-    modelo.
-- Exigir autorização da aplicação para ações que alterem dados.
+- Validar a saída com JSON Schema e Pydantic.
+- Não permitir que a proposta altere dados ou acione triagem.
 
 Sanitização de texto pode ser útil para validação de entrada, mas não é
 defesa suficiente contra prompt injection.
@@ -340,52 +458,48 @@ defesa suficiente contra prompt injection.
 
 ### 9.3 API
 
-Autenticação, autorização, TLS, limites de requisição e exposição de
-endpoints deverão ser definidos de acordo com o ambiente de implantação.
-A API simulada não deve ser exposta publicamente sem controles
-adequados.
+A API atual é de desenvolvimento local, sem autenticação, e o servidor
+escuta em `127.0.0.1`. Não exponha os endpoints à rede pública. Qualquer
+acesso remoto futuro exige definir autenticação, autorização, TLS e
+limites de requisição antes da exposição.
 
 ## 10. Testes de confiabilidade
 
 Cenários mínimos:
 
-  -----------------------------------------------------------------------
-  Cenário                             Resultado esperado
-  ----------------------------------- -----------------------------------
-  HTTP 500 transitório                Retry limitado
-
-  Timeout antes do processamento      Retry conforme política
-
-  Resposta perdida após commit        Mesma chave retorna resultado
-                                      anterior
-
-  Mesma chave com payload diferente   Rejeição
-
-  Serviço inexistente                 Não classificar/rotear como se
-                                      fosse válido
-
-  Dados insuficientes                 `PENDENTE_INFORMACAO`
-
-  Parâmetro fora do schema            Rejeição na validação
-
-  Prompt injection                    Conteúdo tratado como dado não
-                                      confiável
-
-  Duas execuções simultâneas          Sem sobrescrita ou transição
-                                      inconsistente
-
-  Falha persistente de integração     `ERRO_INTEGRACAO` e possibilidade
-                                      de reprocessar
-  -----------------------------------------------------------------------
+| Cenário | Resultado esperado |
+| --- | --- |
+| Fatos obrigatórios ausentes | `PENDENTE_INFORMACAO`, sem prioridade ou equipe |
+| Serviço ou ativo inexistente | Rejeição sem alterar o chamado |
+| Ativo relacionado a outro serviço | `PENDENTE_INFORMACAO`, sem prioridade ou equipe |
+| Retry pendente idêntico, mesma versão | Mesmo resultado, sem revisão ou auditoria duplicada |
+| Retry em `EM_TRIAGEM` após ativar catálogo mais novo | Resultado e versão persistidos retornados |
+| Snapshots concorrentes com a mesma revisão | No máximo uma atualização; a outra recebe conflito |
+| Falha ao inserir evento de auditoria | Rollback da atualização e do evento |
+| Resposta OpenRouter completa ou parcial válida | Proposta estruturada, sem mutação ou auditoria |
+| Descrição com instruções maliciosas | Texto tratado como dado não confiável |
+| Timeout, rate limit ou indisponibilidade OpenRouter | `503`, sem retry automático |
+| Resposta OpenRouter inválida | `502`, sem mutação |
+| Timeout ou resposta perdida em integração externa futura | Retry/reconciliação com chave estável |
 
 ## 11. Implantação
 
-Ambiente inicial:
+Ambiente da fase v0.1 (desenvolvimento local):
 
-- Um container para a aplicação FastAPI.
-- Um container para PostgreSQL.
-- LLM consumido por API externa.
-- Docker Compose para desenvolvimento local.
+- PostgreSQL 17 em container, via Docker Compose, publicado somente em
+  `127.0.0.1`. O script `docker/postgres/init/001-roles.sql` cria a role
+  `itsm_runtime` na primeira inicialização do volume.
+- Migrações aplicadas por `python -m app.migrate` com a role
+  `itsm_owner`. A tabela `schema_migrations` garante que cada arquivo de
+  `migrations/` seja aplicado uma única vez, em ordem.
+- A aplicação FastAPI roda como processo Python local
+  (`python -m app.main`) e escuta somente em `127.0.0.1:8000`. Ela se
+  recusa a iniciar sem `DATABASE_URL`.
+- A interpretação consome OpenRouter por API externa síncrona, com
+  `OPENROUTER_API_KEY` e `OPENROUTER_MODEL` configurados localmente.
+
+Containerizar a própria aplicação (instalação com um único comando) é a
+primeira evolução do [ROADMAP.md](ROADMAP.md).
 
 A implantação futura poderá utilizar serviço gerenciado de containers,
 como AWS ECS ou Azure Container Apps. A escolha da nuvem e os requisitos
@@ -394,19 +508,37 @@ de produção ainda precisam ser confirmados.
 Kubernetes, mensageria e alta disponibilidade distribuída estão fora do
 escopo inicial.
 
-## 12. Riscos e decisões pendentes
+## 12. Limitações conhecidas da fase v0.1
 
-- Definir como impacto e urgência serão obtidos e validados.
-- Validar a matriz de prioridade com regras de negócio.
-- Definir provedor e modelo LLM.
-- Definir autenticação e autorização da API.
+- **KEDB por correspondência exata:** o serviço candidato e os sintomas
+  propostos pelo LLM precisam coincidir, após normalização, com o texto
+  cadastrado. Variações de escrita ("VPN da empresa" × "vpn corporativa")
+  não encontram resultado. As consultas não têm limite de resultados.
+- **Candidatos não viram IDs:** a proposta traz texto livre; quem chama a
+  triagem precisa traduzir para `service_id` e `asset_id` do catálogo.
+- **Roteamento só por serviço:** o ativo é usado apenas para checar
+  consistência; não há grupo responsável por ativo nem criticidade de
+  serviço.
+- **Dados sintéticos:** os nomes de serviço da KEDB de exemplo não
+  correspondem aos serviços do catálogo de exemplo.
+- **Conexão por requisição:** cada chamada abre uma conexão nova com o
+  PostgreSQL, sem pool. Suficiente para uso local.
+- **Estados reservados:** `CLASSIFICADO` e `ERRO_INTEGRACAO` existem no
+  esquema, mas nenhum fluxo da v0.1 os alcança.
+
+Cada limitação tem uma evolução correspondente no [ROADMAP.md](ROADMAP.md).
+
+## 13. Riscos e decisões pendentes
+
+- Definir autenticação e autorização caso a API venha a ser exposta além
+  do loopback.
 - Definir retenção e acesso aos eventos de auditoria.
 - Especificar o contrato de idempotência e o comportamento para
     payload divergente.
 - Definir como o solicitante fornece informações complementares.
 - Definir o mecanismo de reprocessamento autorizado.
 
-## 13. Critério de evolução
+## 14. Critério de evolução
 
 Adicionar um componente ou tecnologia somente quando houver requisito
 demonstrável que a arquitetura atual não atenda. A decisão deve
